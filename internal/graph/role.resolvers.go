@@ -6,7 +6,7 @@ package graph
 
 import (
 	"context"
-	"fmt"
+	"math"
 
 	"github.com/MamangRust/pointofsalegraphql/internal/domain/requests"
 	"github.com/MamangRust/pointofsalegraphql/internal/domain/response"
@@ -149,25 +149,145 @@ func (r *mutationResolver) DeleteAllRolePermanent(ctx context.Context) (*model.A
 
 // FindAllRole is the resolver for the findAllRole field.
 func (r *queryResolver) FindAllRole(ctx context.Context, input *model.FindAllRoleInput) (*model.APIResponsePaginationRole, error) {
-	panic(fmt.Errorf("not implemented: FindAllRole - findAllRole"))
+	page := int(*input.Page)
+	pageSize := int(*input.PageSize)
+	search := input.Search
+
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+
+	reqService := requests.FindAllRoles{
+		Page:     page,
+		PageSize: pageSize,
+		Search:   *search,
+	}
+
+	Roles, totalRecords, errResp := r.RoleGraphql.RoleService.FindAll(&reqService)
+	if errResp != nil {
+		return nil, response.ToGraphqlErrorFromErrorResponse(errResp)
+	}
+
+	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+	paginationMeta := &response.PaginationMeta{
+		CurrentPage:  page,
+		PageSize:     pageSize,
+		TotalRecords: *totalRecords,
+		TotalPages:   totalPages,
+	}
+
+	so := r.RoleGraphql.Mapping.ToGraphqlResponsePaginationRole("success", "Roles retrieved successfully", Roles, paginationMeta)
+
+	return so, nil
 }
 
 // FindByIDRole is the resolver for the findByIdRole field.
 func (r *queryResolver) FindByIDRole(ctx context.Context, input model.FindByIDRoleInput) (*model.APIResponseRole, error) {
-	panic(fmt.Errorf("not implemented: FindByIDRole - findByIdRole"))
+	id := int(input.RoleID)
+	if id == 0 {
+		return nil, role_errors.ErrGraphqlRoleInvalidUserId
+	}
+
+	role, errResp := r.RoleGraphql.RoleService.FindById(id)
+	if errResp != nil {
+		return nil, response.ToGraphqlErrorFromErrorResponse(errResp)
+	}
+
+	so := r.RoleGraphql.Mapping.ToGraphqlResponseRole("success", "Role retrieved successfully", role)
+
+	return so, nil
 }
 
 // FindByActiveRole is the resolver for the findByActiveRole field.
 func (r *queryResolver) FindByActiveRole(ctx context.Context, input *model.FindAllRoleInput) (*model.APIResponsePaginationRoleDeleteAt, error) {
-	panic(fmt.Errorf("not implemented: FindByActiveRole - findByActiveRole"))
+	page := int(*input.Page)
+	pageSize := int(*input.PageSize)
+	search := input.Search
+
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+
+	reqService := requests.FindAllRoles{
+		Page:     page,
+		PageSize: pageSize,
+		Search:   *search,
+	}
+
+	Roles, totalRecords, errResp := r.RoleGraphql.RoleService.FindByActive(&reqService)
+	if errResp != nil {
+		return nil, response.ToGraphqlErrorFromErrorResponse(errResp)
+	}
+
+	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+	paginationMeta := &response.PaginationMeta{
+		CurrentPage:  page,
+		PageSize:     pageSize,
+		TotalRecords: *totalRecords,
+		TotalPages:   totalPages,
+	}
+
+	so := r.RoleGraphql.Mapping.ToGraphqlResponsePaginationRoleDeleteAt("success", "Roles retrieved successfully", Roles, paginationMeta)
+
+	return so, nil
 }
 
 // FindByTrashedRole is the resolver for the findByTrashedRole field.
 func (r *queryResolver) FindByTrashedRole(ctx context.Context, input *model.FindAllRoleInput) (*model.APIResponsePaginationRoleDeleteAt, error) {
-	panic(fmt.Errorf("not implemented: FindByTrashedRole - findByTrashedRole"))
+	page := int(*input.Page)
+	pageSize := int(*input.PageSize)
+	search := input.Search
+
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+
+	reqService := requests.FindAllRoles{
+		Page:     page,
+		PageSize: pageSize,
+		Search:   *search,
+	}
+
+	Roles, totalRecords, errResp := r.RoleGraphql.RoleService.FindByTrashed(&reqService)
+	if errResp != nil {
+		return nil, response.ToGraphqlErrorFromErrorResponse(errResp)
+	}
+
+	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+	paginationMeta := &response.PaginationMeta{
+		CurrentPage:  page,
+		PageSize:     pageSize,
+		TotalRecords: *totalRecords,
+		TotalPages:   totalPages,
+	}
+
+	so := r.RoleGraphql.Mapping.ToGraphqlResponsePaginationRoleDeleteAt("success", "Roles retrieved successfully", Roles, paginationMeta)
+
+	return so, nil
 }
 
 // FindByUserIDRole is the resolver for the findByUserIdRole field.
 func (r *queryResolver) FindByUserIDRole(ctx context.Context, input model.FindByIDUserRoleInput) (*model.APIResponsesRole, error) {
-	panic(fmt.Errorf("not implemented: FindByUserIDRole - findByUserIdRole"))
+	id := int(input.UserID)
+	if id == 0 {
+		return nil, role_errors.ErrGraphqlRoleInvalidUserId
+	}
+
+	role, errResp := r.RoleGraphql.RoleService.FindByUserId(id)
+	if errResp != nil {
+		return nil, response.ToGraphqlErrorFromErrorResponse(errResp)
+	}
+
+	so := r.RoleGraphql.Mapping.ToGraphqlResponsesRole("success", "Role retrieved successfully", role)
+
+	return so, nil
 }
