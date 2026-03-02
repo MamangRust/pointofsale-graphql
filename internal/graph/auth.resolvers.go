@@ -9,80 +9,132 @@ import (
 	"fmt"
 
 	"github.com/MamangRust/pointofsalegraphql/internal/domain/requests"
-	"github.com/MamangRust/pointofsalegraphql/internal/domain/response"
 	"github.com/MamangRust/pointofsalegraphql/internal/graph/model"
 	mycontext "github.com/MamangRust/pointofsalegraphql/pkg/context"
+	"github.com/MamangRust/pointofsalegraphql/pkg/errors"
 )
 
 // RegisterUser is the resolver for the registerUser field.
 func (r *mutationResolver) RegisterUser(ctx context.Context, input model.RegisterInput) (*model.APIResponseRegister, error) {
-	request := &requests.CreateUserRequest{
-		FirstName:       input.Firstname,
-		LastName:        input.Lastname,
-		Email:           input.Email,
-		Password:        input.Password,
-		ConfirmPassword: input.ConfirmPassword,
-	}
+	return ResolverHandle(r.ResolverHandle, "RegisterUser", ctx, func(ctx context.Context) (*model.APIResponseRegister, error) {
+		request := &requests.CreateUserRequest{
+			FirstName:       input.Firstname,
+			LastName:        input.Lastname,
+			Email:           input.Email,
+			Password:        input.Password,
+			ConfirmPassword: input.ConfirmPassword,
+		}
 
-	res, err := r.AuthGraphql.AuthService.Register(request)
+		if err := request.Validate(); err != nil {
+			validations := r.parseValidationErrors(err)
+			return nil, errors.NewValidationError(validations)
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		res, err := r.AuthGraphql.AuthService.Register(ctx, request)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "RegisterUser")
+		}
 
-	so := r.AuthGraphql.Mapping.ToGraphqlResponseRegister("success", "user registered successfully", res)
-
-	return so, nil
+		return &model.APIResponseRegister{
+			Status:  "success",
+			Message: "Registration successfully",
+			Data: &model.UserResponse{
+				ID:        int32(res.UserID),
+				Firstname: res.Firstname,
+				Lastname:  res.Lastname,
+				Email:     res.Email,
+				CreatedAt: res.CreatedAt.Time.String(),
+				UpdatedAt: res.UpdatedAt.Time.String(),
+			},
+		}, nil
+	})
 }
 
 // LoginUser is the resolver for the loginUser field.
 func (r *mutationResolver) LoginUser(ctx context.Context, input model.LoginInput) (*model.APIResponseLogin, error) {
-	requests := &requests.AuthRequest{
-		Email:    input.Email,
-		Password: input.Password,
-	}
+	return ResolverHandle(r.ResolverHandle, "LoginUser", ctx, func(ctx context.Context) (*model.APIResponseLogin, error) {
+		requests := &requests.AuthRequest{
+			Email:    input.Email,
+			Password: input.Password,
+		}
 
-	res, err := r.AuthGraphql.AuthService.Login(requests)
+		if err := requests.Validate(); err != nil {
+			validations := r.parseValidationErrors(err)
+			return nil, errors.NewValidationError(validations)
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		res, err := r.AuthGraphql.AuthService.Login(ctx, requests)
 
-	so := r.AuthGraphql.Mapping.ToGraphqlResponseLogin("success", "login successful", res)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "LoginUser")
+		}
 
-	return so, nil
+		so := &model.APIResponseLogin{
+			Status:  "success",
+			Message: "Login successfully",
+			Data: &model.TokenResponse{
+				AccessToken:  res.AccessToken,
+				RefreshToken: res.RefreshToken,
+			},
+		}
+
+		return so, nil
+	})
 }
 
 // RefreshToken is the resolver for the refreshToken field.
 func (r *mutationResolver) RefreshToken(ctx context.Context, input model.RefreshTokenInput) (*model.APIResponseRefreshToken, error) {
-	res, err := r.AuthGraphql.AuthService.RefreshToken(input.RefreshToken)
+	return ResolverHandle(r.ResolverHandle, "RefreshToken", ctx, func(ctx context.Context) (*model.APIResponseRefreshToken, error) {
+		res, err := r.AuthGraphql.AuthService.RefreshToken(ctx, input.RefreshToken)
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "RefreshToken")
+		}
 
-	so := r.AuthGraphql.Mapping.ToGraphqlResponseRefreshToken("success", "token refreshed successfully", res)
+		so := &model.APIResponseRefreshToken{
+			Status:  "success",
+			Message: "Refresh token successfully",
+			Data: &model.TokenResponse{
+				AccessToken:  res.AccessToken,
+				RefreshToken: res.RefreshToken,
+			},
+		}
 
-	return so, nil
+		return so, nil
+	})
+
 }
 
 // GetMe is the resolver for the getMe field.
 func (r *queryResolver) GetMe(ctx context.Context) (*model.APIResponseGetMe, error) {
-	uid, ok := mycontext.UserForContext(ctx)
+	return ResolverHandle(r.ResolverHandle, "GetMe", ctx, func(ctx context.Context) (*model.APIResponseGetMe, error) {
+		uid, ok := mycontext.UserForContext(ctx)
 
-	if !ok || uid == 0 {
-		return nil, fmt.Errorf("unauthorized: user ID not found in request context")
-	}
+		if !ok || uid == 0 {
+			return nil, fmt.Errorf("unauthorized: user ID not found in request context")
+		}
 
-	res, err := r.AuthGraphql.AuthService.GetMe(uid)
+		res, err := r.AuthGraphql.AuthService.GetMe(ctx, uid)
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "GetMe")
+		}
 
-	so := r.AuthGraphql.Mapping.ToGraphqlResponseGetMe("success", "user profile retrieved", res)
+		so := &model.APIResponseGetMe{
+			Status:  "success",
+			Message: "Get me successfully",
+			Data: &model.UserResponse{
+				ID:        int32(res.UserID),
+				Firstname: res.Firstname,
+				Lastname:  res.Lastname,
+				Email:     res.Email,
+				CreatedAt: res.CreatedAt.Time.String(),
+				UpdatedAt: res.UpdatedAt.Time.String(),
+			},
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // Mutation returns MutationResolver implementation.

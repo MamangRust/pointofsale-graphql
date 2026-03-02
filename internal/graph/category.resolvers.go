@@ -9,605 +9,951 @@ import (
 	"math"
 
 	"github.com/MamangRust/pointofsalegraphql/internal/domain/requests"
-	"github.com/MamangRust/pointofsalegraphql/internal/domain/response"
 	"github.com/MamangRust/pointofsalegraphql/internal/graph/model"
-	"github.com/MamangRust/pointofsalegraphql/pkg/errors/category_errors"
+	"github.com/MamangRust/pointofsalegraphql/pkg/errors"
 )
 
 // CreateCategory is the resolver for the createCategory field.
 func (r *mutationResolver) CreateCategory(ctx context.Context, input model.CreateCategoryRequest) (*model.APIResponseCategory, error) {
-	req := &requests.CreateCategoryRequest{
-		Name:        input.Name,
-		Description: *input.Description,
-	}
+	return ResolverHandle(r.ResolverHandle, "CreateCategory", ctx, func(ctx context.Context) (*model.APIResponseCategory, error) {
+		req := &requests.CreateCategoryRequest{
+			Name:        input.Name,
+			Description: *input.Description,
+		}
 
-	if err := req.Validate(); err != nil {
-		return nil, category_errors.ErrGraphqlValidateCreateCategory
-	}
+		if err := req.Validate(); err != nil {
+			validations := r.parseValidationErrors(err)
+			return nil, errors.NewValidationError(validations)
+		}
 
-	res, err := r.CategoryGraphql.CategoryService.CreateCategory(req)
+		res, err := r.CategoryGraphql.CategoryService.CreateCategory(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "CreateCategory")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		created := res.CreatedAt.Time.String()
+		updated := res.UpdatedAt.Time.String()
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategory("success", "Successfully created category", res)
+		so := &model.APIResponseCategory{
+			Status:  "success",
+			Message: "Successfully created category",
+			Data: &model.CategoryResponse{
+				ID:           res.CategoryID,
+				Name:         res.Name,
+				Description:  res.Description,
+				SlugCategory: res.SlugCategory,
+				CreatedAt:    &created,
+				UpdatedAt:    &updated,
+			},
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // UpdateCategory is the resolver for the updateCategory field.
 func (r *mutationResolver) UpdateCategory(ctx context.Context, input model.UpdateCategoryRequest) (*model.APIResponseCategory, error) {
-	id := int(input.CategoryID)
+	return ResolverHandle(r.ResolverHandle, "UpdateCategory", ctx, func(ctx context.Context) (*model.APIResponseCategory, error) {
+		id := int(input.CategoryID)
 
-	if id == 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidId
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	req := &requests.UpdateCategoryRequest{
-		CategoryID:  &id,
-		Name:        input.Name,
-		Description: *input.Description,
-	}
+		req := &requests.UpdateCategoryRequest{
+			CategoryID:  &id,
+			Name:        input.Name,
+			Description: *input.Description,
+		}
 
-	if err := req.Validate(); err != nil {
-		return nil, category_errors.ErrGraphqlValidateUpdateCategory
-	}
+		if err := req.Validate(); err != nil {
+			validations := r.parseValidationErrors(err)
+			return nil, errors.NewValidationError(validations)
+		}
 
-	res, err := r.CategoryGraphql.CategoryService.UpdateCategory(req)
+		res, err := r.CategoryGraphql.CategoryService.UpdateCategory(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "UpdateCategory")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		created := res.CreatedAt.Time.String()
+		updated := res.UpdatedAt.Time.String()
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategory("success", "Successfully updated category", res)
+		so := &model.APIResponseCategory{
+			Status:  "success",
+			Message: "Successfully updated category",
+			Data: &model.CategoryResponse{
+				ID:           res.CategoryID,
+				Name:         res.Name,
+				Description:  res.Description,
+				SlugCategory: res.SlugCategory,
+				CreatedAt:    &created,
+				UpdatedAt:    &updated,
+			},
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // TrashedCategory is the resolver for the trashedCategory field.
 func (r *mutationResolver) TrashedCategory(ctx context.Context, input model.FindByIDCategoryRequest) (*model.APIResponseCategoryDeleteAt, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "TrashedCategory", ctx, func(ctx context.Context) (*model.APIResponseCategoryDeleteAt, error) {
+		id := int(input.ID)
 
-	if id == 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidId
-	}
-	res, err := r.CategoryGraphql.CategoryService.TrashedCategory(id)
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		res, err := r.CategoryGraphql.CategoryService.TrashedCategory(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "TrashedCategory")
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryDeleteAt("success", "Successfully trashed category", res)
+		created := res.CreatedAt.Time.String()
+		updated := res.UpdatedAt.Time.String()
+		deleted := res.DeletedAt.Time.String()
 
-	return so, nil
+		so := &model.APIResponseCategoryDeleteAt{
+			Status:  "success",
+			Message: "Successfully trashed category",
+			Data: &model.CategoryResponseDeleteAt{
+				ID:           res.CategoryID,
+				Name:         res.Name,
+				Description:  res.Description,
+				SlugCategory: res.SlugCategory,
+				CreatedAt:    &created,
+				UpdatedAt:    &updated,
+				DeletedAt:    &deleted,
+			},
+		}
+
+		return so, nil
+	})
 }
 
 // RestoreCategory is the resolver for the restoreCategory field.
 func (r *mutationResolver) RestoreCategory(ctx context.Context, input model.FindByIDCategoryRequest) (*model.APIResponseCategoryDeleteAt, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "RestoreCategory", ctx, func(ctx context.Context) (*model.APIResponseCategoryDeleteAt, error) {
+		id := int(input.ID)
 
-	if id == 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidId
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	res, err := r.CategoryGraphql.CategoryService.RestoreCategory(id)
+		res, err := r.CategoryGraphql.CategoryService.RestoreCategory(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "RestoreCategory")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		created := res.CreatedAt.Time.String()
+		updated := res.UpdatedAt.Time.String()
+		deleted := res.DeletedAt.Time.String()
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryDeleteAt("success", "Successfully restored category", res)
+		so := &model.APIResponseCategoryDeleteAt{
+			Status:  "success",
+			Message: "Successfully restored category",
+			Data: &model.CategoryResponseDeleteAt{
+				ID:           res.CategoryID,
+				Name:         res.Name,
+				Description:  res.Description,
+				SlugCategory: res.SlugCategory,
+				CreatedAt:    &created,
+				UpdatedAt:    &updated,
+				DeletedAt:    &deleted,
+			},
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // DeleteCategoryPermanent is the resolver for the deleteCategoryPermanent field.
 func (r *mutationResolver) DeleteCategoryPermanent(ctx context.Context, input model.FindByIDCategoryRequest) (*model.APIResponseCategoryDelete, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "DeleteCategoryPermanent", ctx, func(ctx context.Context) (*model.APIResponseCategoryDelete, error) {
+		id := int(input.ID)
 
-	if id == 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidId
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	_, err := r.CategoryGraphql.CategoryService.DeleteCategoryPermanent(id)
+		_, err := r.CategoryGraphql.CategoryService.DeleteCategoryPermanently(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "DeleteCategoryPermanent")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		so := &model.APIResponseCategoryDelete{
+			Status:  "success",
+			Message: "Successfully deleted category permanently",
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryDelete("success", "Successfully deleted category")
-
-	return so, nil
+		return so, nil
+	})
 }
 
 // RestoreAllCategory is the resolver for the restoreAllCategory field.
 func (r *mutationResolver) RestoreAllCategory(ctx context.Context) (*model.APIResponseCategoryAll, error) {
-	_, err := r.CategoryGraphql.CategoryService.RestoreAllCategories()
+	return ResolverHandle(r.ResolverHandle, "RestoreAllCategory", ctx, func(ctx context.Context) (*model.APIResponseCategoryAll, error) {
+		_, err := r.CategoryGraphql.CategoryService.RestoreAllCategories(ctx)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "RestoreAllCategory")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		so := &model.APIResponseCategoryAll{
+			Status:  "success",
+			Message: "Successfully restored all category",
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryAll("success", "Successfully restore all category")
-
-	return so, nil
+		return so, nil
+	})
 }
 
 // DeleteAllCategoryPermanent is the resolver for the deleteAllCategoryPermanent field.
 func (r *mutationResolver) DeleteAllCategoryPermanent(ctx context.Context) (*model.APIResponseCategoryAll, error) {
-	_, err := r.CategoryGraphql.CategoryService.DeleteAllCategoriesPermanent()
+	return ResolverHandle(r.ResolverHandle, "DeleteAllCategoryPermanent", ctx, func(ctx context.Context) (*model.APIResponseCategoryAll, error) {
+		_, err := r.CategoryGraphql.CategoryService.DeleteAllPermanentCategories(ctx)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "DeleteAllCategoryPermanent")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		so := &model.APIResponseCategoryAll{
+			Status:  "success",
+			Message: "Successfully deleted all category permanently",
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryAll("success", "Successfully delete category permanen")
-
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindMonthlyTotalPrices is the resolver for the findMonthlyTotalPrices field.
 func (r *queryResolver) FindMonthlyTotalPrices(ctx context.Context, input model.FindYearMonthTotalPrices) (*model.APIResponseCategoryMonthlyTotalPrice, error) {
-	year := int(input.Year)
-	month := int(input.Month)
+	return ResolverHandle(r.ResolverHandle, "FindMonthlyTotalPrices", ctx, func(ctx context.Context) (*model.APIResponseCategoryMonthlyTotalPrice, error) {
+		year := int(input.Year)
+		month := int(input.Month)
 
-	if year <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidYear
-	}
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	if month <= 0 || month > 12 {
-		return nil, category_errors.ErrGraphqlFailedInvalidMonth
-	}
+		if month <= 0 || month > 12 {
+			return nil, errors.NewBadRequestError("month is required")
+		}
 
-	req := &requests.MonthTotalPrice{
-		Year:  year,
-		Month: month,
-	}
+		req := &requests.MonthTotalPrice{
+			Year:  year,
+			Month: month,
+		}
 
-	data, err := r.CategoryGraphql.CategoryService.FindMonthlyTotalPrice(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		result, err := r.CategoryGraphql.CategoryService.FindMonthlyTotalPrice(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthlyTotalPrices")
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryMonthlyTotalPrice("success", "Monthly sales retrieved successfully", data)
+		var data []*model.CategoriesMonthlyTotalPriceResponse
+		for _, item := range result {
+			data = append(data, &model.CategoriesMonthlyTotalPriceResponse{
+				Year:         item.Year,
+				Month:        item.Month,
+				TotalRevenue: item.TotalRevenue,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCategoryMonthlyTotalPrice{
+			Status:  "success",
+			Message: "Monthly sales retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindYearlyTotalPrices is the resolver for the findYearlyTotalPrices field.
 func (r *queryResolver) FindYearlyTotalPrices(ctx context.Context, input model.FindYearTotalPrices) (*model.APIResponseCategoryYearlyTotalPrice, error) {
-	year := int(input.Year)
+	return ResolverHandle(r.ResolverHandle, "FindYearlyTotalPrices", ctx, func(ctx context.Context) (*model.APIResponseCategoryYearlyTotalPrice, error) {
+		year := int(input.Year)
 
-	if year <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidYear
-	}
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	data, err := r.CategoryGraphql.CategoryService.FindYearlyTotalPrice(year)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		result, err := r.CategoryGraphql.CategoryService.FindYearlyTotalPrice(ctx, year)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearlyTotalPrices")
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryYearlyTotalPrice("success", "Yearly sales retrieved successfully", data)
+		var data []*model.CategoriesYearlyTotalPriceResponse
+		for _, item := range result {
+			data = append(data, &model.CategoriesYearlyTotalPriceResponse{
+				Year:         item.Year,
+				TotalRevenue: item.TotalRevenue,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCategoryYearlyTotalPrice{
+			Status:  "success",
+			Message: "Yearly sales retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindMonthlyTotalPricesByID is the resolver for the findMonthlyTotalPricesById field.
 func (r *queryResolver) FindMonthlyTotalPricesByID(ctx context.Context, input model.FindYearMonthTotalPriceByID) (*model.APIResponseCategoryMonthlyTotalPrice, error) {
-	year := int(input.Year)
-	month := int(input.Month)
-	id := int(input.CategoryID)
+	return ResolverHandle(r.ResolverHandle, "FindMonthlyTotalPricesByID", ctx, func(ctx context.Context) (*model.APIResponseCategoryMonthlyTotalPrice, error) {
+		year := int(input.Year)
+		month := int(input.Month)
+		id := int(input.CategoryID)
 
-	if year <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidYear
-	}
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	if month <= 0 || month > 12 {
-		return nil, category_errors.ErrGraphqlFailedInvalidMonth
-	}
+		if month <= 0 || month > 12 {
+			return nil, errors.NewBadRequestError("month is required")
+		}
 
-	if id <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidId
-	}
+		if id <= 0 {
+			return nil, errors.NewBadRequestError("category id is required")
+		}
 
-	req := &requests.MonthTotalPriceCategory{
-		Year:       year,
-		Month:      month,
-		CategoryID: id,
-	}
+		req := &requests.MonthTotalPriceCategory{
+			Year:       year,
+			Month:      month,
+			CategoryID: id,
+		}
 
-	data, err := r.CategoryGraphql.CategoryService.FindMonthlyTotalPriceById(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		result, err := r.CategoryGraphql.CategoryService.FindMonthlyTotalPriceById(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthlyTotalPricesByID")
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryMonthlyTotalPrice("success", "Monthly sales retrieved successfully", data)
+		var data []*model.CategoriesMonthlyTotalPriceResponse
+		for _, item := range result {
+			data = append(data, &model.CategoriesMonthlyTotalPriceResponse{
+				Year:         item.Year,
+				Month:        item.Month,
+				TotalRevenue: item.TotalRevenue,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCategoryMonthlyTotalPrice{
+			Status:  "success",
+			Message: "Monthly sales retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindYearlyTotalPricesByID is the resolver for the findYearlyTotalPricesById field.
 func (r *queryResolver) FindYearlyTotalPricesByID(ctx context.Context, input model.FindYearTotalPriceByID) (*model.APIResponseCategoryYearlyTotalPrice, error) {
-	year := int(input.Year)
-	id := int(input.CategoryID)
+	return ResolverHandle(r.ResolverHandle, "FindYearlyTotalPricesByID", ctx, func(ctx context.Context) (*model.APIResponseCategoryYearlyTotalPrice, error) {
+		year := int(input.Year)
+		id := int(input.CategoryID)
 
-	if year <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidYear
-	}
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	if id <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidId
-	}
+		if id <= 0 {
+			return nil, errors.NewBadRequestError("category id is required")
+		}
 
-	req := &requests.YearTotalPriceCategory{
-		Year:       year,
-		CategoryID: id,
-	}
+		req := &requests.YearTotalPriceCategory{
+			Year:       year,
+			CategoryID: id,
+		}
 
-	data, err := r.CategoryGraphql.CategoryService.FindYearlyTotalPriceById(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		result, err := r.CategoryGraphql.CategoryService.FindYearlyTotalPriceById(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearlyTotalPricesByID")
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryYearlyTotalPrice("success", "Yearly sales retrieved successfully", data)
+		var data []*model.CategoriesYearlyTotalPriceResponse
+		for _, item := range result {
+			data = append(data, &model.CategoriesYearlyTotalPriceResponse{
+				Year:         item.Year,
+				TotalRevenue: item.TotalRevenue,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCategoryYearlyTotalPrice{
+			Status:  "success",
+			Message: "Yearly sales retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindMonthlyTotalPricesByMerchant is the resolver for the findMonthlyTotalPricesByMerchant field.
 func (r *queryResolver) FindMonthlyTotalPricesByMerchant(ctx context.Context, input model.FindYearMonthTotalPriceByMerchant) (*model.APIResponseCategoryMonthlyTotalPrice, error) {
-	year := int(input.Year)
-	month := int(input.Month)
-	id := int(input.MerchantID)
+	return ResolverHandle(r.ResolverHandle, "FindMonthlyTotalPricesByMerchant", ctx, func(ctx context.Context) (*model.APIResponseCategoryMonthlyTotalPrice, error) {
+		year := int(input.Year)
+		month := int(input.Month)
+		id := int(input.MerchantID)
 
-	if year <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidYear
-	}
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	if month <= 0 || month > 12 {
-		return nil, category_errors.ErrGraphqlFailedInvalidMonth
-	}
+		if month <= 0 || month > 12 {
+			return nil, errors.NewBadRequestError("month is required")
+		}
 
-	if id <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidId
-	}
+		if id <= 0 {
+			return nil, errors.NewBadRequestError("merchant id is required")
+		}
 
-	req := &requests.MonthTotalPriceMerchant{
-		Year:       year,
-		Month:      month,
-		MerchantID: id,
-	}
+		req := &requests.MonthTotalPriceMerchant{
+			Year:       year,
+			Month:      month,
+			MerchantID: id,
+		}
 
-	data, err := r.CategoryGraphql.CategoryService.FindMonthlyTotalPriceByMerchant(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		result, err := r.CategoryGraphql.CategoryService.FindMonthlyTotalPriceByMerchant(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthlyTotalPricesByMerchant")
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryMonthlyTotalPrice("success", "Monthly sales retrieved successfully", data)
+		var data []*model.CategoriesMonthlyTotalPriceResponse
+		for _, item := range result {
+			data = append(data, &model.CategoriesMonthlyTotalPriceResponse{
+				Year:         item.Year,
+				Month:        item.Month,
+				TotalRevenue: item.TotalRevenue,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCategoryMonthlyTotalPrice{
+			Status:  "success",
+			Message: "Monthly sales retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindYearlyTotalPricesByMerchant is the resolver for the findYearlyTotalPricesByMerchant field.
 func (r *queryResolver) FindYearlyTotalPricesByMerchant(ctx context.Context, input model.FindYearTotalPriceByMerchant) (*model.APIResponseCategoryYearlyTotalPrice, error) {
-	year := int(input.Year)
-	id := int(input.MerchantID)
+	return ResolverHandle(r.ResolverHandle, "FindYearlyTotalPricesByMerchant", ctx, func(ctx context.Context) (*model.APIResponseCategoryYearlyTotalPrice, error) {
+		year := int(input.Year)
+		id := int(input.MerchantID)
 
-	if year <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidYear
-	}
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	if id <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidMerchantId
-	}
+		if id <= 0 {
+			return nil, errors.NewBadRequestError("merchant id is required")
+		}
 
-	req := &requests.YearTotalPriceMerchant{
-		Year:       year,
-		MerchantID: id,
-	}
+		req := &requests.YearTotalPriceMerchant{
+			Year:       year,
+			MerchantID: id,
+		}
 
-	data, err := r.CategoryGraphql.CategoryService.FindYearlyTotalPriceByMerchant(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		result, err := r.CategoryGraphql.CategoryService.FindYearlyTotalPriceByMerchant(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearlyTotalPricesByMerchant")
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryYearlyTotalPrice("success", "Yearly sales retrieved successfully", data)
+		var data []*model.CategoriesYearlyTotalPriceResponse
+		for _, item := range result {
+			data = append(data, &model.CategoriesYearlyTotalPriceResponse{
+				Year:         item.Year,
+				TotalRevenue: item.TotalRevenue,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCategoryYearlyTotalPrice{
+			Status:  "success",
+			Message: "Yearly sales retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindMonthPrice is the resolver for the findMonthPrice field.
 func (r *queryResolver) FindMonthPrice(ctx context.Context, input model.FindYearCategory) (*model.APIResponseCategoryMonthPrice, error) {
-	year := int(input.Year)
+	return ResolverHandle(r.ResolverHandle, "FindMonthPrice", ctx, func(ctx context.Context) (*model.APIResponseCategoryMonthPrice, error) {
+		year := int(input.Year)
 
-	if year <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidYear
-	}
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	data, err := r.CategoryGraphql.CategoryService.FindMonthPrice(year)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		result, err := r.CategoryGraphql.CategoryService.FindMonthPrice(ctx, year)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthPrice")
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryMonthlyPrice("success", "Monthly payment methods retrieved successfully", data)
+		var data []*model.CategoryMonthPriceResponse
+		for _, item := range result {
+			data = append(data, &model.CategoryMonthPriceResponse{
+				Month:        item.Month,
+				CategoryID:   item.CategoryID,
+				CategoryName: item.CategoryName,
+				OrderCount:   int32(item.OrderCount),
+				ItemsSold:    int32(item.ItemsSold),
+				TotalRevenue: item.TotalRevenue,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCategoryMonthPrice{
+			Status:  "success",
+			Message: "Monthly payment methods retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindYearPrice is the resolver for the findYearPrice field.
 func (r *queryResolver) FindYearPrice(ctx context.Context, input model.FindYearCategory) (*model.APIResponseCategoryYearPrice, error) {
-	year := int(input.Year)
+	return ResolverHandle(r.ResolverHandle, "FindYearPrice", ctx, func(ctx context.Context) (*model.APIResponseCategoryYearPrice, error) {
+		year := int(input.Year)
 
-	if year <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidYear
-	}
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	data, err := r.CategoryGraphql.CategoryService.FindYearPrice(year)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		result, err := r.CategoryGraphql.CategoryService.FindYearPrice(ctx, year)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearPrice")
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryYearlyPrice("success", "Yearly payment methods retrieved successfully", data)
+		var data []*model.CategoryYearPriceResponse
+		for _, item := range result {
+			data = append(data, &model.CategoryYearPriceResponse{
+				Year:               item.Year,
+				CategoryID:         item.CategoryID,
+				CategoryName:       item.CategoryName,
+				OrderCount:         int32(item.OrderCount),
+				ItemsSold:          int32(item.ItemsSold),
+				TotalRevenue:       item.TotalRevenue,
+				UniqueProductsSold: int32(item.UniqueProductsSold),
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCategoryYearPrice{
+			Status:  "success",
+			Message: "Yearly payment methods retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindMonthPriceByMerchant is the resolver for the findMonthPriceByMerchant field.
 func (r *queryResolver) FindMonthPriceByMerchant(ctx context.Context, input model.FindYearCategoryByMerchant) (*model.APIResponseCategoryMonthPrice, error) {
-	year := int(input.Year)
-	id := int(input.MerchantID)
+	return ResolverHandle(r.ResolverHandle, "FindMonthPriceByMerchant", ctx, func(ctx context.Context) (*model.APIResponseCategoryMonthPrice, error) {
+		year := int(input.Year)
+		id := int(input.MerchantID)
 
-	if year <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidYear
-	}
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	if id <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidMerchantId
-	}
+		if id <= 0 {
+			return nil, errors.NewBadRequestError("merchant id is required")
+		}
 
-	req := &requests.MonthPriceMerchant{
-		Year:       year,
-		MerchantID: id,
-	}
+		req := &requests.MonthPriceMerchant{
+			Year:       year,
+			MerchantID: id,
+		}
 
-	data, err := r.CategoryGraphql.CategoryService.FindMonthPriceByMerchant(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		result, err := r.CategoryGraphql.CategoryService.FindMonthPriceByMerchant(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthPriceByMerchant")
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryMonthlyPrice("success", "Merchant monthly payment methods retrieved successfully", data)
+		var data []*model.CategoryMonthPriceResponse
+		for _, item := range result {
+			data = append(data, &model.CategoryMonthPriceResponse{
+				Month:        item.Month,
+				CategoryID:   item.CategoryID,
+				CategoryName: item.CategoryName,
+				OrderCount:   int32(item.OrderCount),
+				ItemsSold:    int32(item.ItemsSold),
+				TotalRevenue: item.TotalRevenue,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCategoryMonthPrice{
+			Status:  "success",
+			Message: "Merchant monthly payment methods retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindYearPriceByMerchant is the resolver for the findYearPriceByMerchant field.
 func (r *queryResolver) FindYearPriceByMerchant(ctx context.Context, input model.FindYearCategoryByMerchant) (*model.APIResponseCategoryYearPrice, error) {
-	year := int(input.Year)
-	id := int(input.MerchantID)
+	return ResolverHandle(r.ResolverHandle, "FindYearPriceByMerchant", ctx, func(ctx context.Context) (*model.APIResponseCategoryYearPrice, error) {
+		year := int(input.Year)
+		id := int(input.MerchantID)
 
-	if year <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidYear
-	}
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	if id <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidMerchantId
-	}
+		if id <= 0 {
+			return nil, errors.NewBadRequestError("merchant id is required")
+		}
 
-	req := &requests.YearPriceMerchant{
-		Year:       year,
-		MerchantID: id,
-	}
+		req := &requests.YearPriceMerchant{
+			Year:       year,
+			MerchantID: id,
+		}
 
-	data, err := r.CategoryGraphql.CategoryService.FindYearPriceByMerchant(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		result, err := r.CategoryGraphql.CategoryService.FindYearPriceByMerchant(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearPriceByMerchant")
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryYearlyPrice("success", "Merchant yearly payment methods retrieved successfully", data)
+		var data []*model.CategoryYearPriceResponse
+		for _, item := range result {
+			data = append(data, &model.CategoryYearPriceResponse{
+				Year:               item.Year,
+				CategoryID:         item.CategoryID,
+				CategoryName:       item.CategoryName,
+				OrderCount:         int32(item.OrderCount),
+				ItemsSold:          int32(item.ItemsSold),
+				TotalRevenue:       item.TotalRevenue,
+				UniqueProductsSold: int32(item.UniqueProductsSold),
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCategoryYearPrice{
+			Status:  "success",
+			Message: "Merchant yearly payment methods retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindMonthPriceByID is the resolver for the findMonthPriceById field.
 func (r *queryResolver) FindMonthPriceByID(ctx context.Context, input model.FindYearCategoryByID) (*model.APIResponseCategoryMonthPrice, error) {
-	year := int(input.Year)
-	id := int(input.CategoryID)
+	return ResolverHandle(r.ResolverHandle, "FindMonthPriceByID", ctx, func(ctx context.Context) (*model.APIResponseCategoryMonthPrice, error) {
+		year := int(input.Year)
+		id := int(input.CategoryID)
 
-	if year <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidYear
-	}
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	if id <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidId
-	}
+		if id <= 0 {
+			return nil, errors.NewBadRequestError("category id is required")
+		}
 
-	req := &requests.MonthPriceId{
-		Year:       year,
-		CategoryID: id,
-	}
+		req := &requests.MonthPriceId{
+			Year:       year,
+			CategoryID: id,
+		}
 
-	data, err := r.CategoryGraphql.CategoryService.FindMonthPriceById(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		result, err := r.CategoryGraphql.CategoryService.FindMonthPriceById(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthPriceByID")
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryMonthlyPrice("success", "Category monthly payment methods retrieved successfully", data)
+		var data []*model.CategoryMonthPriceResponse
+		for _, item := range result {
+			data = append(data, &model.CategoryMonthPriceResponse{
+				Month:        item.Month,
+				CategoryID:   item.CategoryID,
+				CategoryName: item.CategoryName,
+				OrderCount:   int32(item.OrderCount),
+				ItemsSold:    int32(item.ItemsSold),
+				TotalRevenue: item.TotalRevenue,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCategoryMonthPrice{
+			Status:  "success",
+			Message: "Category monthly payment methods retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindYearPriceByID is the resolver for the findYearPriceById field.
 func (r *queryResolver) FindYearPriceByID(ctx context.Context, input model.FindYearCategoryByID) (*model.APIResponseCategoryYearPrice, error) {
-	year := int(input.Year)
-	id := int(input.CategoryID)
+	return ResolverHandle(r.ResolverHandle, "FindYearPriceByID", ctx, func(ctx context.Context) (*model.APIResponseCategoryYearPrice, error) {
+		year := int(input.Year)
+		id := int(input.CategoryID)
 
-	if year <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidYear
-	}
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	if id <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidId
-	}
+		if id <= 0 {
+			return nil, errors.NewBadRequestError("category id is required")
+		}
 
-	req := &requests.YearPriceId{
-		Year:       year,
-		CategoryID: id,
-	}
+		req := &requests.YearPriceId{
+			Year:       year,
+			CategoryID: id,
+		}
 
-	data, err := r.CategoryGraphql.CategoryService.FindYearPriceById(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		result, err := r.CategoryGraphql.CategoryService.FindYearPriceById(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearPriceByID")
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategoryYearlyPrice("success", "Category yearly payment methods retrieved successfully", data)
+		var data []*model.CategoryYearPriceResponse
+		for _, item := range result {
+			data = append(data, &model.CategoryYearPriceResponse{
+				Year:               item.Year,
+				CategoryID:         item.CategoryID,
+				CategoryName:       item.CategoryName,
+				OrderCount:         int32(item.OrderCount),
+				ItemsSold:          int32(item.ItemsSold),
+				TotalRevenue:       item.TotalRevenue,
+				UniqueProductsSold: int32(item.UniqueProductsSold),
+			})
+		}
 
-	return so, nil
-}
+		so := &model.APIResponseCategoryYearPrice{
+			Status:  "success",
+			Message: "Category yearly payment methods retrieved successfully",
+			Data:    data,
+		}
 
-// FindByActiveCategory is the resolver for the findByActiveCategory field.
-func (r *queryResolver) FindByActiveCategory(ctx context.Context, input *model.FindAllCategoryRequest) (*model.APIResponsePaginationCategoryDeleteAt, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
-
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
-
-	req := &requests.FindAllCategory{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
-
-	categories, totalRecords, err := r.CategoryGraphql.CategoryService.FindByActive(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
-
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
-
-	pagination := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
-
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponsePaginationCategoryDeleteAt(
-		"success",
-		"Successfully fetched active categories",
-		categories,
-		pagination,
-	)
-
-	return so, nil
-}
-
-// FindByTrashedCategory is the resolver for the findByTrashedCategory field.
-func (r *queryResolver) FindByTrashedCategory(ctx context.Context, input *model.FindAllCategoryRequest) (*model.APIResponsePaginationCategoryDeleteAt, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
-
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
-
-	req := &requests.FindAllCategory{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
-
-	categories, totalRecords, err := r.CategoryGraphql.CategoryService.FindByTrashed(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
-
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
-
-	pagination := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
-
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponsePaginationCategoryDeleteAt(
-		"success",
-		"Successfully fetched trashed categories",
-		categories,
-		pagination,
-	)
-
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindAllCategory is the resolver for the findAllCategory field.
 func (r *queryResolver) FindAllCategory(ctx context.Context, input *model.FindAllCategoryRequest) (*model.APIResponsePaginationCategory, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindAllCategory", ctx, func(ctx context.Context) (*model.APIResponsePaginationCategory, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	req := &requests.FindAllCategory{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
+		req := &requests.FindAllCategory{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
 
-	categories, totalRecords, err := r.CategoryGraphql.CategoryService.FindAll(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		categories, totalRecords, err := r.CategoryGraphql.CategoryService.FindAllCategory(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindAllCategory")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		var data []*model.CategoryResponse
+		for _, c := range categories {
+			created := c.CreatedAt.Time.String()
+			updated := c.UpdatedAt.Time.String()
+			data = append(data, &model.CategoryResponse{
+				ID:           c.CategoryID,
+				Name:         c.Name,
+				Description:  c.Description,
+				SlugCategory: c.SlugCategory,
+				CreatedAt:    &created,
+				UpdatedAt:    &updated,
+			})
+		}
 
-	pagination := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponsePaginationCategory(
-		"success",
-		"Successfully fetched categories",
-		categories,
-		pagination,
-	)
+		so := &model.APIResponsePaginationCategory{
+			Status:     "success",
+			Message:    "Successfully fetched categories",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
 
-	return so, nil
+		return so, nil
+	})
+}
+
+// FindByActiveCategory is the resolver for the findByActiveCategory field.
+func (r *queryResolver) FindByActiveCategory(ctx context.Context, input *model.FindAllCategoryRequest) (*model.APIResponsePaginationCategoryDeleteAt, error) {
+	return ResolverHandle(r.ResolverHandle, "FindByActiveCategory", ctx, func(ctx context.Context) (*model.APIResponsePaginationCategoryDeleteAt, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
+
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
+
+		req := &requests.FindAllCategory{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
+
+		categories, totalRecords, err := r.CategoryGraphql.CategoryService.FindByActive(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByActiveCategory")
+		}
+
+		var data []*model.CategoryResponseDeleteAt
+		for _, c := range categories {
+			created := c.CreatedAt.Time.String()
+			updated := c.UpdatedAt.Time.String()
+			deleted := ""
+			if c.DeletedAt.Valid {
+				deleted = c.DeletedAt.Time.String()
+			}
+
+			data = append(data, &model.CategoryResponseDeleteAt{
+				ID:           c.CategoryID,
+				Name:         c.Name,
+				Description:  c.Description,
+				SlugCategory: c.SlugCategory,
+				CreatedAt:    &created,
+				UpdatedAt:    &updated,
+				DeletedAt:    &deleted,
+			})
+		}
+
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
+
+		so := &model.APIResponsePaginationCategoryDeleteAt{
+			Status:     "success",
+			Message:    "Successfully fetched active categories",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
+
+		return so, nil
+	})
+}
+
+// FindByTrashedCategory is the resolver for the findByTrashedCategory field.
+func (r *queryResolver) FindByTrashedCategory(ctx context.Context, input *model.FindAllCategoryRequest) (*model.APIResponsePaginationCategoryDeleteAt, error) {
+	return ResolverHandle(r.ResolverHandle, "FindByTrashedCategory", ctx, func(ctx context.Context) (*model.APIResponsePaginationCategoryDeleteAt, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
+
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
+
+		req := &requests.FindAllCategory{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
+
+		categories, totalRecords, err := r.CategoryGraphql.CategoryService.FindByTrashed(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByTrashedCategory")
+		}
+
+		var data []*model.CategoryResponseDeleteAt
+		for _, c := range categories {
+			created := c.CreatedAt.Time.String()
+			updated := c.UpdatedAt.Time.String()
+			deleted := c.DeletedAt.Time.String()
+
+			data = append(data, &model.CategoryResponseDeleteAt{
+				ID:           c.CategoryID,
+				Name:         c.Name,
+				Description:  c.Description,
+				SlugCategory: c.SlugCategory,
+				CreatedAt:    &created,
+				UpdatedAt:    &updated,
+				DeletedAt:    &deleted,
+			})
+		}
+
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
+
+		so := &model.APIResponsePaginationCategoryDeleteAt{
+			Status:     "success",
+			Message:    "Successfully fetched trashed categories",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
+
+		return so, nil
+	})
 }
 
 // FindByIDCategory is the resolver for the findByIdCategory field.
 func (r *queryResolver) FindByIDCategory(ctx context.Context, input model.FindByIDCategoryRequest) (*model.APIResponseCategory, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "FindByIDCategory", ctx, func(ctx context.Context) (*model.APIResponseCategory, error) {
+		id := int(input.ID)
 
-	if id <= 0 {
-		return nil, category_errors.ErrGraphqlFailedInvalidId
-	}
+		if id <= 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	category, err := r.CategoryGraphql.CategoryService.FindById(id)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		category, err := r.CategoryGraphql.CategoryService.FindById(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByIDCategory")
+		}
 
-	so := r.CategoryGraphql.Mapping.ToGraphqlResponseCategory("success", "Successfully fetched category", category)
+		created := category.CreatedAt.Time.String()
+		updated := category.UpdatedAt.Time.String()
 
-	return so, nil
+		so := &model.APIResponseCategory{
+			Status:  "success",
+			Message: "Successfully fetched category",
+			Data: &model.CategoryResponse{
+				ID:           category.CategoryID,
+				Name:         category.Name,
+				Description:  category.Description,
+				SlugCategory: category.SlugCategory,
+				CreatedAt:    &created,
+				UpdatedAt:    &updated,
+			},
+		}
+
+		return so, nil
+	})
 }

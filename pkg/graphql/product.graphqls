@@ -82,7 +82,6 @@ type ProductResponseDeleteAt {
   countInStock: Int!
   brand: String
   weight: Int
-  rating: Float
   slugProduct: String
   imageProduct: String
   barcode: String

@@ -1,9 +1,14 @@
 package graph
 
 import (
-	"github.com/MamangRust/pointofsalegraphql/internal/mapper/response/graphql"
+	errorstd "errors"
+	"fmt"
+
 	"github.com/MamangRust/pointofsalegraphql/internal/service"
+	"github.com/MamangRust/pointofsalegraphql/pkg/errors"
+	"github.com/MamangRust/pointofsalegraphql/pkg/logger"
 	"github.com/MamangRust/pointofsalegraphql/pkg/upload_image"
+	"github.com/go-playground/validator/v10"
 )
 
 // This file will not be regenerated automatically.
@@ -21,114 +26,144 @@ type Resolver struct {
 	OrderGraphql       OrderHandleGraphql
 	OrderItemGraphql   OrderItemHandleGraphql
 	TransactionGraphql TransactionHandleGraphql
+	ResolverHandle     *resolverHandler
 }
 
 func NewResolver(
-	authService service.AuthService,
-	roleService service.RoleService,
-	userService service.UserService,
-	merchantService service.MerchantService,
-	categoryService service.CategoryService,
-	cashierService service.CashierService,
-	productService service.ProductService,
-	orderService service.OrderService,
-	orderItemService service.OrderItemService,
-	transactionService service.TransactionService,
-	mapper *graphql.GraphqlMapper,
+	service *service.Service,
 	imageUpload upload_image.ImageUploads,
+	logger logger.LoggerInterface,
 ) *Resolver {
+	resolverHandle := NewResolverHandler(logger)
+
 	return &Resolver{
 		AuthGraphql: AuthHandleGraphql{
-			AuthService: authService,
-			Mapping:     mapper.AuthGraphqlMapper,
+			AuthService: service.Auth,
 		},
 		RoleGraphql: RoleHandleGraphql{
-			RoleService: roleService,
-			Mapping:     mapper.RoleGraphqlMapper,
+			RoleService: service.Role,
 		},
 		UserGraphql: UserHandleGraphql{
-			UserService: userService,
-			Mapping:     mapper.UserGraphqlMapper,
+			UserService: service.User,
 		},
 		MerchantGraphql: MerchantHandleGraphql{
-			MerchantService: merchantService,
-			Mapping:         mapper.MerchantGraphqlMapper,
+			MerchantService: service.Merchant,
 		},
 		CategoryGraphql: CategoryHandleGraphql{
-			CategoryService: categoryService,
-			Mapping:         mapper.CategoryGraphqlMapper,
+			CategoryService: service.Category,
 		},
 		CashierGraphql: CashierHandleGraphql{
-			CashierService: cashierService,
-			Mapping:        mapper.CashierGraphqlMapper,
+			CashierService: service.Cashier,
 		},
 		ProductGraphql: ProductHandleGraphql{
-			ProductService: productService,
-			Mapping:        mapper.ProductGraphqlMapper,
+			ProductService: service.Product,
 			ImageUpload:    imageUpload,
 		},
 		OrderGraphql: OrderHandleGraphql{
-			OrderService: orderService,
-			Mapping:      mapper.OrderGraphqlMapper,
+			OrderService: service.Order,
 		},
 		OrderItemGraphql: OrderItemHandleGraphql{
-			OrderItemService: orderItemService,
-			Mapping:          mapper.OrderItemGraphqlMapper,
+			OrderItemService: service.OrderItem,
 		},
 		TransactionGraphql: TransactionHandleGraphql{
-			TransactionService: transactionService,
-			Mapping:            mapper.TransactionGraphqlMapper,
+			TransactionService: service.Transaction,
 		},
+		ResolverHandle: resolverHandle,
 	}
 }
 
 type AuthHandleGraphql struct {
 	AuthService service.AuthService
-	Mapping     graphql.AuthGraphqlMapper
 }
 
 type RoleHandleGraphql struct {
 	RoleService service.RoleService
-	Mapping     graphql.RoleGraphqlMapper
 }
 
 type UserHandleGraphql struct {
 	UserService service.UserService
-	Mapping     graphql.UserGraphqlMapper
 }
 
 type MerchantHandleGraphql struct {
 	MerchantService service.MerchantService
-	Mapping         graphql.MerchantGraphqlMapper
 }
 
 type CashierHandleGraphql struct {
 	CashierService service.CashierService
-	Mapping        graphql.CashierGraphqlMapper
 }
 
 type CategoryHandleGraphql struct {
 	CategoryService service.CategoryService
-	Mapping         graphql.CategoryGraphqlMapper
 }
 
 type ProductHandleGraphql struct {
 	ProductService service.ProductService
-	Mapping        graphql.ProductGraphqlMapper
 	ImageUpload    upload_image.ImageUploads
 }
 
 type OrderHandleGraphql struct {
 	OrderService service.OrderService
-	Mapping      graphql.OrderGraphqlMapper
 }
 
 type OrderItemHandleGraphql struct {
 	OrderItemService service.OrderItemService
-	Mapping          graphql.OrderItemGraphqlMapper
 }
 
 type TransactionHandleGraphql struct {
 	TransactionService service.TransactionService
-	Mapping            graphql.TransactionGraphqlMapper
+}
+
+func (h *Resolver) handleGraphQLError(err error, operation string) *errors.AppError {
+	if err == nil {
+		return nil
+	}
+
+	var appErr *errors.AppError
+	if errorstd.As(err, &appErr) {
+		return appErr
+	}
+
+	return errors.NewInternalError(err).WithMessage("Failed to " + operation)
+}
+
+func (h *Resolver) parseValidationErrors(err error) []errors.ValidationError {
+	var validationErrs []errors.ValidationError
+
+	if ve, ok := err.(validator.ValidationErrors); ok {
+		for _, fe := range ve {
+			validationErrs = append(validationErrs, errors.ValidationError{
+				Field:   fe.Field(),
+				Message: h.getValidationMessage(fe),
+			})
+		}
+		return validationErrs
+	}
+
+	return []errors.ValidationError{
+		{
+			Field:   "general",
+			Message: err.Error(),
+		},
+	}
+}
+
+func (h *Resolver) getValidationMessage(fe validator.FieldError) string {
+	switch fe.Tag() {
+	case "required":
+		return "This field is required"
+	case "email":
+		return "Invalid email format"
+	case "min":
+		return fmt.Sprintf("Must be at least %s", fe.Param())
+	case "max":
+		return fmt.Sprintf("Must be at most %s", fe.Param())
+	case "gte":
+		return fmt.Sprintf("Must be greater than or equal to %s", fe.Param())
+	case "lte":
+		return fmt.Sprintf("Must be less than or equal to %s", fe.Param())
+	case "oneof":
+		return fmt.Sprintf("Must be one of: %s", fe.Param())
+	default:
+		return fmt.Sprintf("Validation failed on '%s' tag", fe.Tag())
+	}
 }

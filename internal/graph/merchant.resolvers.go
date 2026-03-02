@@ -9,277 +9,479 @@ import (
 	"math"
 
 	"github.com/MamangRust/pointofsalegraphql/internal/domain/requests"
-	"github.com/MamangRust/pointofsalegraphql/internal/domain/response"
 	"github.com/MamangRust/pointofsalegraphql/internal/graph/model"
-	"github.com/MamangRust/pointofsalegraphql/pkg/errors/merchant_errors"
+	"github.com/MamangRust/pointofsalegraphql/pkg/errors"
 )
 
 // CreateMerchant is the resolver for the createMerchant field.
 func (r *mutationResolver) CreateMerchant(ctx context.Context, input model.CreateMerchantInput) (*model.APIResponseMerchant, error) {
-	req := &requests.CreateMerchantRequest{
-		UserID:       int(input.UserID),
-		Name:         input.Name,
-		Description:  *input.Description,
-		Address:      *input.Address,
-		ContactEmail: *input.ContactEmail,
-		ContactPhone: *input.ContactPhone,
-		Status:       *input.Status,
-	}
+	return ResolverHandle(r.ResolverHandle, "CreateMerchant", ctx, func(ctx context.Context) (*model.APIResponseMerchant, error) {
+		req := &requests.CreateMerchantRequest{
+			UserID:       int(input.UserID),
+			Name:         input.Name,
+			Description:  *input.Description,
+			Address:      *input.Address,
+			ContactEmail: *input.ContactEmail,
+			ContactPhone: *input.ContactPhone,
+			Status:       *input.Status,
+		}
 
-	if err := req.Validate(); err != nil {
-		return nil, merchant_errors.ErrGraphqlValidateCreateMerchant
-	}
+		if err := req.Validate(); err != nil {
+			validations := r.parseValidationErrors(err)
+			return nil, errors.NewValidationError(validations)
+		}
 
-	merchant, err := r.MerchantGraphql.MerchantService.CreateMerchant(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		res, err := r.MerchantGraphql.MerchantService.CreateMerchant(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "CreateMerchant")
+		}
 
-	so := r.MerchantGraphql.Mapping.ToGraphqlResponseMerchant("success", "Successfully created merchant", merchant)
+		created := res.CreatedAt.Time.String()
+		updated := res.UpdatedAt.Time.String()
 
-	return so, nil
+		so := &model.APIResponseMerchant{
+			Status:  "success",
+			Message: "Successfully created merchant",
+			Data: &model.MerchantResponse{
+				ID:           res.MerchantID,
+				UserID:       res.UserID,
+				Name:         res.Name,
+				Description:  res.Description,
+				Address:      res.Address,
+				ContactEmail: res.ContactEmail,
+				ContactPhone: res.ContactPhone,
+				Status:       &res.Status,
+				CreatedAt:    &created,
+				UpdatedAt:    &updated,
+			},
+		}
+
+		return so, nil
+	})
 }
 
 // UpdateMerchant is the resolver for the updateMerchant field.
 func (r *mutationResolver) UpdateMerchant(ctx context.Context, input model.UpdateMerchantInput) (*model.APIResponseMerchant, error) {
-	id := int(input.MerchantID)
+	return ResolverHandle(r.ResolverHandle, "UpdateMerchant", ctx, func(ctx context.Context) (*model.APIResponseMerchant, error) {
+		id := int(input.MerchantID)
 
-	if id <= 0 {
-		return nil, merchant_errors.ErrGraphqlInvalidID
-	}
+		if id <= 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	req := &requests.UpdateMerchantRequest{
-		MerchantID:   &id,
-		UserID:       int(*input.UserID),
-		Name:         *input.Name,
-		Description:  *input.Description,
-		Address:      *input.Address,
-		ContactEmail: *input.ContactEmail,
-		ContactPhone: *input.ContactPhone,
-		Status:       *input.Status,
-	}
+		req := &requests.UpdateMerchantRequest{
+			MerchantID:   &id,
+			UserID:       int(*input.UserID),
+			Name:         *input.Name,
+			Description:  *input.Description,
+			Address:      *input.Address,
+			ContactEmail: *input.ContactEmail,
+			ContactPhone: *input.ContactPhone,
+			Status:       *input.Status,
+		}
 
-	if err := req.Validate(); err != nil {
-		return nil, merchant_errors.ErrGraphqlValidateCreateMerchant
-	}
+		if err := req.Validate(); err != nil {
+			validations := r.parseValidationErrors(err)
+			return nil, errors.NewValidationError(validations)
+		}
 
-	merchant, err := r.MerchantGraphql.MerchantService.UpdateMerchant(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		res, err := r.MerchantGraphql.MerchantService.UpdateMerchant(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "UpdateMerchant")
+		}
 
-	so := r.MerchantGraphql.Mapping.ToGraphqlResponseMerchant("success", "Successfully updated merchant", merchant)
+		created := res.CreatedAt.Time.String()
+		updated := res.UpdatedAt.Time.String()
 
-	return so, nil
+		so := &model.APIResponseMerchant{
+			Status:  "success",
+			Message: "Successfully updated merchant",
+			Data: &model.MerchantResponse{
+				ID:           res.MerchantID,
+				UserID:       res.UserID,
+				Name:         res.Name,
+				Description:  res.Description,
+				Address:      res.Address,
+				ContactEmail: res.ContactEmail,
+				ContactPhone: res.ContactPhone,
+				Status:       &res.Status,
+				CreatedAt:    &created,
+				UpdatedAt:    &updated,
+			},
+		}
+
+		return so, nil
+	})
 }
 
 // TrashedMerchant is the resolver for the trashedMerchant field.
 func (r *mutationResolver) TrashedMerchant(ctx context.Context, input model.FindByIDMerchantInput) (*model.APIResponseMerchantDeleteAt, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "TrashedMerchant", ctx, func(ctx context.Context) (*model.APIResponseMerchantDeleteAt, error) {
+		id := int(input.ID)
 
-	if id == 0 {
-		return nil, merchant_errors.ErrGraphqlInvalidID
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	merchant, err := r.MerchantGraphql.MerchantService.TrashedMerchant(id)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		res, err := r.MerchantGraphql.MerchantService.TrashedMerchant(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "TrashedMerchant")
+		}
 
-	so := r.MerchantGraphql.Mapping.ToGraphqlResponseMerchantDeleteAt("success", "Successfully trashed merchant", merchant)
+		created := res.CreatedAt.Time.String()
+		updated := res.UpdatedAt.Time.String()
+		deleted := res.DeletedAt.Time.String()
 
-	return so, nil
+		so := &model.APIResponseMerchantDeleteAt{
+			Status:  "success",
+			Message: "Successfully trashed merchant",
+			Data: &model.MerchantResponseDeleteAt{
+				ID:           res.MerchantID,
+				UserID:       res.UserID,
+				Name:         res.Name,
+				Description:  res.Description,
+				Address:      res.Address,
+				ContactEmail: res.ContactEmail,
+				ContactPhone: res.ContactPhone,
+				Status:       &res.Status,
+				CreatedAt:    &created,
+				UpdatedAt:    &updated,
+				DeletedAt:    &deleted,
+			},
+		}
+
+		return so, nil
+	})
 }
 
 // RestoreMerchant is the resolver for the restoreMerchant field.
 func (r *mutationResolver) RestoreMerchant(ctx context.Context, input model.FindByIDMerchantInput) (*model.APIResponseMerchantDeleteAt, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "RestoreMerchant", ctx, func(ctx context.Context) (*model.APIResponseMerchantDeleteAt, error) {
+		id := int(input.ID)
 
-	if id == 0 {
-		return nil, merchant_errors.ErrGraphqlInvalidID
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	merchant, err := r.MerchantGraphql.MerchantService.RestoreMerchant(id)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		res, err := r.MerchantGraphql.MerchantService.RestoreMerchant(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "RestoreMerchant")
+		}
 
-	so := r.MerchantGraphql.Mapping.ToGraphqlResponseMerchantDeleteAt("success", "Successfully restored merchant", merchant)
+		created := res.CreatedAt.Time.String()
+		updated := res.UpdatedAt.Time.String()
+		deleted := res.DeletedAt.Time.String()
 
-	return so, nil
+		so := &model.APIResponseMerchantDeleteAt{
+			Status:  "success",
+			Message: "Successfully restored merchant",
+			Data: &model.MerchantResponseDeleteAt{
+				ID:           res.MerchantID,
+				UserID:       res.UserID,
+				Name:         res.Name,
+				Description:  res.Description,
+				Address:      res.Address,
+				ContactEmail: res.ContactEmail,
+				ContactPhone: res.ContactPhone,
+				Status:       &res.Status,
+				CreatedAt:    &created,
+				UpdatedAt:    &updated,
+				DeletedAt:    &deleted,
+			},
+		}
+
+		return so, nil
+	})
 }
 
 // DeleteMerchantPermanent is the resolver for the deleteMerchantPermanent field.
 func (r *mutationResolver) DeleteMerchantPermanent(ctx context.Context, input model.FindByIDMerchantInput) (*model.APIResponseMerchantDelete, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "DeleteMerchantPermanent", ctx, func(ctx context.Context) (*model.APIResponseMerchantDelete, error) {
+		id := int(input.ID)
 
-	if id == 0 {
-		return nil, merchant_errors.ErrGraphqlInvalidID
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	_, err := r.MerchantGraphql.MerchantService.DeleteMerchantPermanent(id)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		_, err := r.MerchantGraphql.MerchantService.DeleteMerchantPermanent(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "DeleteMerchantPermanent")
+		}
 
-	so := r.MerchantGraphql.Mapping.ToGraphqlResponseMerchantDelete("success", "Successfully deleted merchant permanently")
+		so := &model.APIResponseMerchantDelete{
+			Status:  "success",
+			Message: "Successfully deleted merchant permanently",
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // RestoreAllMerchant is the resolver for the restoreAllMerchant field.
 func (r *mutationResolver) RestoreAllMerchant(ctx context.Context) (*model.APIResponseMerchantAll, error) {
-	_, err := r.MerchantGraphql.MerchantService.RestoreAllMerchant()
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+	return ResolverHandle(r.ResolverHandle, "RestoreAllMerchant", ctx, func(ctx context.Context) (*model.APIResponseMerchantAll, error) {
+		_, err := r.MerchantGraphql.MerchantService.RestoreAllMerchant(ctx)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "RestoreAllMerchant")
+		}
 
-	so := r.MerchantGraphql.Mapping.ToGraphqlResponseMerchantAll("success", "Successfully restored all merchant")
+		so := &model.APIResponseMerchantAll{
+			Status:  "success",
+			Message: "Successfully restored all merchant",
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // DeleteAllMerchantPermanent is the resolver for the deleteAllMerchantPermanent field.
 func (r *mutationResolver) DeleteAllMerchantPermanent(ctx context.Context) (*model.APIResponseMerchantAll, error) {
-	_, err := r.MerchantGraphql.MerchantService.DeleteAllMerchantPermanent()
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+	return ResolverHandle(r.ResolverHandle, "DeleteAllMerchantPermanent", ctx, func(ctx context.Context) (*model.APIResponseMerchantAll, error) {
+		_, err := r.MerchantGraphql.MerchantService.DeleteAllMerchantPermanent(ctx)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "DeleteAllMerchantPermanent")
+		}
 
-	so := r.MerchantGraphql.Mapping.ToGraphqlResponseMerchantAll("success", "Successfully deleted all merchant")
+		so := &model.APIResponseMerchantAll{
+			Status:  "success",
+			Message: "Successfully deleted all merchant permanently",
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindAllMerchant is the resolver for the findAllMerchant field.
 func (r *queryResolver) FindAllMerchant(ctx context.Context, input model.FindAllMerchantInput) (*model.APIResponsePaginationMerchant, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindAllMerchant", ctx, func(ctx context.Context) (*model.APIResponsePaginationMerchant, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	reqService := requests.FindAllMerchants{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
+		reqService := requests.FindAllMerchants{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
 
-	merchants, totalRecords, err := r.MerchantGraphql.MerchantService.FindAll(&reqService)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		merchants, totalRecords, err := r.MerchantGraphql.MerchantService.FindAllMerchants(ctx, &reqService)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindAllMerchant")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		var data []*model.MerchantResponse
+		for _, m := range merchants {
+			created := m.CreatedAt.Time.String()
+			updated := m.UpdatedAt.Time.String()
 
-	paginationMeta := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+			data = append(data, &model.MerchantResponse{
+				ID:           m.MerchantID,
+				UserID:       m.UserID,
+				Name:         m.Name,
+				Description:  m.Description,
+				Address:      m.Address,
+				ContactEmail: m.ContactEmail,
+				ContactPhone: m.ContactPhone,
+				Status:       &m.Status,
+				CreatedAt:    &created,
+				UpdatedAt:    &updated,
+			})
+		}
 
-	so := r.MerchantGraphql.Mapping.ToGraphqlResponsePaginationMerchant("success", "Successfully fetched active merchant", merchants, paginationMeta)
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	return so, nil
+		so := &model.APIResponsePaginationMerchant{
+			Status:     "success",
+			Message:    "Successfully fetched active merchant",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
+
+		return so, nil
+	})
 }
 
 // FindByIDMerchant is the resolver for the findByIdMerchant field.
 func (r *queryResolver) FindByIDMerchant(ctx context.Context, input model.FindByIDMerchantInput) (*model.APIResponseMerchant, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "FindByIDMerchant", ctx, func(ctx context.Context) (*model.APIResponseMerchant, error) {
+		id := int(input.ID)
 
-	if id <= 0 {
-		return nil, merchant_errors.ErrGraphqlInvalidID
-	}
+		if id <= 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	res, err := r.MerchantGraphql.MerchantService.FindById(id)
+		res, err := r.MerchantGraphql.MerchantService.FindById(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByIDMerchant")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		created := res.CreatedAt.Time.String()
+		updated := res.UpdatedAt.Time.String()
 
-	so := r.MerchantGraphql.Mapping.ToGraphqlResponseMerchant("success", "Successfully fetched merchants", res)
+		so := &model.APIResponseMerchant{
+			Status:  "success",
+			Message: "Successfully fetched merchants",
+			Data: &model.MerchantResponse{
+				ID:           res.MerchantID,
+				UserID:       res.UserID,
+				Name:         res.Name,
+				Description:  res.Description,
+				Address:      res.Address,
+				ContactEmail: res.ContactEmail,
+				ContactPhone: res.ContactPhone,
+				Status:       &res.Status,
+				CreatedAt:    &created,
+				UpdatedAt:    &updated,
+			},
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindByActiveMerchant is the resolver for the findByActiveMerchant field.
 func (r *queryResolver) FindByActiveMerchant(ctx context.Context, input model.FindAllMerchantInput) (*model.APIResponsePaginationMerchantDeleteAt, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindByActiveMerchant", ctx, func(ctx context.Context) (*model.APIResponsePaginationMerchantDeleteAt, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	reqService := requests.FindAllMerchants{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
+		reqService := requests.FindAllMerchants{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
 
-	merchants, totalRecords, err := r.MerchantGraphql.MerchantService.FindByActive(&reqService)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		merchants, totalRecords, err := r.MerchantGraphql.MerchantService.FindByActive(ctx, &reqService)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByActiveMerchant")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		var data []*model.MerchantResponseDeleteAt
+		for _, m := range merchants {
+			created := m.CreatedAt.Time.String()
+			updated := m.UpdatedAt.Time.String()
 
-	paginationMeta := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+			deleted := ""
+			if m.DeletedAt.Valid {
+				deleted = m.DeletedAt.Time.String()
+			}
 
-	so := r.MerchantGraphql.Mapping.ToGraphqlResponsePaginationMerchantDeleteAt("success", "Successfully fetched active merchant", merchants, paginationMeta)
+			data = append(data, &model.MerchantResponseDeleteAt{
+				ID:           m.MerchantID,
+				UserID:       m.UserID,
+				Name:         m.Name,
+				Description:  m.Description,
+				Address:      m.Address,
+				ContactEmail: m.ContactEmail,
+				ContactPhone: m.ContactPhone,
+				Status:       &m.Status,
+				CreatedAt:    &created,
+				UpdatedAt:    &updated,
+				DeletedAt:    &deleted,
+			})
+		}
 
-	return so, nil
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
+
+		so := &model.APIResponsePaginationMerchantDeleteAt{
+			Status:     "success",
+			Message:    "Successfully fetched active merchant",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
+
+		return so, nil
+	})
 }
 
 // FindByTrashedMerchant is the resolver for the findByTrashedMerchant field.
 func (r *queryResolver) FindByTrashedMerchant(ctx context.Context, input model.FindAllMerchantInput) (*model.APIResponsePaginationMerchantDeleteAt, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindByTrashedMerchant", ctx, func(ctx context.Context) (*model.APIResponsePaginationMerchantDeleteAt, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	reqService := requests.FindAllMerchants{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
+		reqService := requests.FindAllMerchants{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
 
-	merchants, totalRecords, err := r.MerchantGraphql.MerchantService.FindByTrashed(&reqService)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		merchants, totalRecords, err := r.MerchantGraphql.MerchantService.FindByTrashed(ctx, &reqService)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByTrashedMerchant")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		var data []*model.MerchantResponseDeleteAt
+		for _, m := range merchants {
+			created := m.CreatedAt.Time.String()
+			updated := m.UpdatedAt.Time.String()
+			deleted := m.DeletedAt.Time.String()
 
-	paginationMeta := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+			data = append(data, &model.MerchantResponseDeleteAt{
+				ID:           m.MerchantID,
+				UserID:       m.UserID,
+				Name:         m.Name,
+				Description:  m.Description,
+				Address:      m.Address,
+				ContactEmail: m.ContactEmail,
+				ContactPhone: m.ContactPhone,
+				Status:       &m.Status,
+				CreatedAt:    &created,
+				UpdatedAt:    &updated,
+				DeletedAt:    &deleted,
+			})
+		}
 
-	so := r.MerchantGraphql.Mapping.ToGraphqlResponsePaginationMerchantDeleteAt("success", "Successfully fetched trashed merchant", merchants, paginationMeta)
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	return so, nil
+		so := &model.APIResponsePaginationMerchantDeleteAt{
+			Status:     "success",
+			Message:    "Successfully fetched trashed merchant",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
+
+		return so, nil
+	})
 }

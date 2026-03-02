@@ -6,241 +6,398 @@ package graph
 
 import (
 	"context"
-	"fmt"
 	"math"
 
 	"github.com/MamangRust/pointofsalegraphql/internal/domain/requests"
-	"github.com/MamangRust/pointofsalegraphql/internal/domain/response"
 	"github.com/MamangRust/pointofsalegraphql/internal/graph/model"
+	"github.com/MamangRust/pointofsalegraphql/pkg/errors"
 )
 
 // CreateUser is the resolver for the createUser field.
 func (r *mutationResolver) CreateUser(ctx context.Context, input model.CreateUserInput) (*model.APIResponseUserResponse, error) {
-	req := &requests.CreateUserRequest{
-		FirstName:       input.Firstname,
-		LastName:        input.Lastname,
-		Email:           input.Email,
-		Password:        input.Password,
-		ConfirmPassword: input.ConfirmPassword,
-	}
+	return ResolverHandle(r.ResolverHandle, "CreateUser", ctx, func(ctx context.Context) (*model.APIResponseUserResponse, error) {
+		req := &requests.CreateUserRequest{
+			FirstName:       input.Firstname,
+			LastName:        input.Lastname,
+			Email:           input.Email,
+			Password:        input.Password,
+			ConfirmPassword: input.ConfirmPassword,
+		}
 
-	if err := req.Validate(); err != nil {
-		return nil, fmt.Errorf("validation failed: %s", err.Error())
-	}
+		if err := req.Validate(); err != nil {
+			validations := r.parseValidationErrors(err)
+			return nil, errors.NewValidationError(validations)
+		}
 
-	user, errResp := r.UserGraphql.UserService.Create(req)
-	if errResp != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(errResp)
-	}
+		user, errResp := r.UserGraphql.UserService.CreateUser(ctx, req)
+		if errResp != nil {
+			return nil, r.handleGraphQLError(errResp, "CreateUser")
+		}
 
-	return r.UserGraphql.Mapping.ToGraphqlResponseUser("success", "user created successfully", user), nil
+		return &model.APIResponseUserResponse{
+			Status:  "success",
+			Message: "user created successfully",
+			Data: &model.UserResponse{
+				ID:        int32(user.UserID),
+				Firstname: user.Firstname,
+				Lastname:  user.Lastname,
+				Email:     user.Email,
+				CreatedAt: user.CreatedAt.Time.Format("2006-01-02 15:04:05"),
+				UpdatedAt: user.UpdatedAt.Time.Format("2006-01-02 15:04:05"),
+			},
+		}, nil
+	})
 }
 
 // UpdateUser is the resolver for the updateUser field.
 func (r *mutationResolver) UpdateUser(ctx context.Context, input model.UpdateUserInput) (*model.APIResponseUserResponse, error) {
-	id := int(input.ID)
-	if id == 0 {
-		return nil, fmt.Errorf("invalid user ID")
-	}
+	return ResolverHandle(r.ResolverHandle, "UpdateUser", ctx, func(ctx context.Context) (*model.APIResponseUserResponse, error) {
+		id := int(input.ID)
 
-	req := &requests.UpdateUserRequest{
-		UserID:          &id,
-		FirstName:       *input.Firstname,
-		LastName:        *input.Lastname,
-		Email:           *input.Email,
-		Password:        *input.Password,
-		ConfirmPassword: *input.ConfirmPassword,
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("invalid user ID")
+		}
 
-	user, errResp := r.UserGraphql.UserService.Update(req)
-	if errResp != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(errResp)
-	}
+		req := &requests.UpdateUserRequest{
+			UserID:          &id,
+			FirstName:       *input.Firstname,
+			LastName:        *input.Lastname,
+			Email:           *input.Email,
+			Password:        *input.Password,
+			ConfirmPassword: *input.ConfirmPassword,
+		}
 
-	return r.UserGraphql.Mapping.ToGraphqlResponseUser("success", "user updated successfully", user), nil
+		if err := req.Validate(); err != nil {
+			validations := r.parseValidationErrors(err)
+			return nil, errors.NewValidationError(validations)
+		}
+
+		user, errResp := r.UserGraphql.UserService.UpdateUser(ctx, req)
+		if errResp != nil {
+			return nil, r.handleGraphQLError(errResp, "UpdateUser")
+		}
+
+		return &model.APIResponseUserResponse{
+			Status:  "success",
+			Message: "user updated successfully",
+			Data: &model.UserResponse{
+				ID:        int32(user.UserID),
+				Firstname: user.Firstname,
+				Lastname:  user.Lastname,
+				Email:     user.Email,
+				CreatedAt: user.CreatedAt.Time.Format("2006-01-02 15:04:05"),
+				UpdatedAt: user.UpdatedAt.Time.Format("2006-01-02 15:04:05"),
+			},
+		}, nil
+	})
 }
 
 // TrashedUser is the resolver for the trashedUser field.
 func (r *mutationResolver) TrashedUser(ctx context.Context, input model.FindByIDUserInput) (*model.APIResponseUserResponseDeleteAt, error) {
-	id := int(input.ID)
-	if id == 0 {
-		return nil, fmt.Errorf("invalid user ID")
-	}
+	return ResolverHandle(r.ResolverHandle, "TrashedUser", ctx, func(ctx context.Context) (*model.APIResponseUserResponseDeleteAt, error) {
+		id := int(input.ID)
 
-	user, errResp := r.UserGraphql.UserService.Trashed(id)
-	if errResp != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(errResp)
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("invalid user ID")
+		}
 
-	return r.UserGraphql.Mapping.ToGraphqlResponseUserDeleteAt("success", "user moved to trash", user), nil
+		user, errResp := r.UserGraphql.UserService.TrashedUser(ctx, id)
+		if errResp != nil {
+			return nil, r.handleGraphQLError(errResp, "TrashedUser")
+		}
+
+		deletedAt := user.DeletedAt.Time.Format("2006-01-02 15:04:05")
+
+		return &model.APIResponseUserResponseDeleteAt{
+			Status:  "success",
+			Message: "user moved to trash",
+			Data: &model.UserResponseDeleteAt{
+				ID:        int32(user.UserID),
+				Firstname: user.Firstname,
+				Lastname:  user.Lastname,
+				Email:     user.Email,
+				CreatedAt: user.CreatedAt.Time.Format("2006-01-02 15:04:05"),
+				UpdatedAt: user.UpdatedAt.Time.Format("2006-01-02 15:04:05"),
+				DeletedAt: &deletedAt,
+			},
+		}, nil
+	})
 }
 
 // RestoreUser is the resolver for the restoreUser field.
 func (r *mutationResolver) RestoreUser(ctx context.Context, input model.FindByIDUserInput) (*model.APIResponseUserResponseDeleteAt, error) {
-	id := int(input.ID)
-	if id == 0 {
-		return nil, fmt.Errorf("invalid user ID")
-	}
+	return ResolverHandle(r.ResolverHandle, "RestoreUser", ctx, func(ctx context.Context) (*model.APIResponseUserResponseDeleteAt, error) {
+		id := int(input.ID)
 
-	user, errResp := r.UserGraphql.UserService.Restore(id)
-	if errResp != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(errResp)
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("invalid user ID")
+		}
 
-	return r.UserGraphql.Mapping.ToGraphqlResponseUserDeleteAt("success", "user restored successfully", user), nil
+		user, errResp := r.UserGraphql.UserService.RestoreUser(ctx, id)
+		if errResp != nil {
+			return nil, r.handleGraphQLError(errResp, "RestoreUser")
+		}
+
+		deletedAt := user.DeletedAt.Time.Format("2006-01-02 15:04:05")
+
+		return &model.APIResponseUserResponseDeleteAt{
+			Status:  "success",
+			Message: "user restored successfully",
+			Data: &model.UserResponseDeleteAt{
+				ID:        int32(user.UserID),
+				Firstname: user.Firstname,
+				Lastname:  user.Lastname,
+				Email:     user.Email,
+				CreatedAt: user.CreatedAt.Time.Format("2006-01-02 15:04:05"),
+				UpdatedAt: user.UpdatedAt.Time.Format("2006-01-02 15:04:05"),
+				DeletedAt: &deletedAt,
+			},
+		}, nil
+	})
 }
 
 // DeleteUserPermanent is the resolver for the deleteUserPermanent field.
 func (r *mutationResolver) DeleteUserPermanent(ctx context.Context, input model.FindByIDUserInput) (*model.APIResponseUserDelete, error) {
-	id := int(input.ID)
-	if id == 0 {
-		return nil, fmt.Errorf("invalid user ID")
-	}
+	return ResolverHandle(r.ResolverHandle, "DeleteUserPermanent", ctx, func(ctx context.Context) (*model.APIResponseUserDelete, error) {
+		id := int(input.ID)
 
-	_, errResp := r.UserGraphql.UserService.DeletePermanent(id)
-	if errResp != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(errResp)
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("invalid user ID")
+		}
 
-	return r.UserGraphql.Mapping.ToGraphqlResponseUserDelete("success", "user permanently deleted"), nil
+		_, errResp := r.UserGraphql.UserService.DeleteUserPermanent(ctx, id)
+		if errResp != nil {
+			return nil, r.handleGraphQLError(errResp, "DeleteUserPermanent")
+		}
+
+		return &model.APIResponseUserDelete{
+			Status:  "success",
+			Message: "user permanently deleted",
+		}, nil
+	})
 }
 
 // RestoreAllUser is the resolver for the restoreAllUser field.
 func (r *mutationResolver) RestoreAllUser(ctx context.Context) (*model.APIResponseUserAll, error) {
-	_, errResp := r.UserGraphql.UserService.RestoreAll()
-	if errResp != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(errResp)
-	}
+	return ResolverHandle(r.ResolverHandle, "RestoreAllUser", ctx, func(ctx context.Context) (*model.APIResponseUserAll, error) {
+		_, errResp := r.UserGraphql.UserService.RestoreAllUser(ctx)
+		if errResp != nil {
+			return nil, r.handleGraphQLError(errResp, "RestoreAllUser")
+		}
 
-	return r.UserGraphql.Mapping.ToGraphqlResponseUserAll("success", "all users restored successfully"), nil
+		return &model.APIResponseUserAll{
+			Status:  "success",
+			Message: "all users restored successfully",
+		}, nil
+	})
 }
 
 // DeleteAllUserPermanent is the resolver for the deleteAllUserPermanent field.
 func (r *mutationResolver) DeleteAllUserPermanent(ctx context.Context) (*model.APIResponseUserAll, error) {
-	_, errResp := r.UserGraphql.UserService.DeleteAllPermanent()
-	if errResp != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(errResp)
-	}
+	return ResolverHandle(r.ResolverHandle, "DeleteAllUserPermanent", ctx, func(ctx context.Context) (*model.APIResponseUserAll, error) {
+		_, errResp := r.UserGraphql.UserService.DeleteAllUserPermanent(ctx)
+		if errResp != nil {
+			return nil, r.handleGraphQLError(errResp, "DeleteAllUserPermanent")
+		}
 
-	return r.UserGraphql.Mapping.ToGraphqlResponseUserAll("success", "all users permanently deleted"), nil
+		return &model.APIResponseUserAll{
+			Status:  "success",
+			Message: "all users permanently deleted",
+		}, nil
+	})
 }
 
 // FindAllUsers is the resolver for the findAllUsers field.
 func (r *queryResolver) FindAllUsers(ctx context.Context, input *model.FindAllUserInput) (*model.APIResponsePaginationUser, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindAllUsers", ctx, func(ctx context.Context) (*model.APIResponsePaginationUser, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	reqService := requests.FindAllUsers{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
+		reqService := requests.FindAllUsers{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
 
-	users, totalRecords, errResp := r.UserGraphql.UserService.FindAll(&reqService)
-	if errResp != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(errResp)
-	}
+		users, totalRecords, errResp := r.UserGraphql.UserService.FindAll(ctx, &reqService)
+		if errResp != nil {
+			return nil, r.handleGraphQLError(errResp, "FindAllUsers")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
-	paginationMeta := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalRecords: *totalRecords,
-		TotalPages:   totalPages,
-	}
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	return r.UserGraphql.Mapping.ToGraphqlResponsePaginationUser("success", "users retrieved successfully", users, paginationMeta), nil
+		graphQlUsers := make([]*model.UserResponse, len(users))
+		for i, user := range users {
+			graphQlUsers[i] = &model.UserResponse{
+				ID:        int32(user.UserID),
+				Firstname: user.Firstname,
+				Lastname:  user.Lastname,
+				Email:     user.Email,
+				CreatedAt: user.CreatedAt.Time.Format("2006-01-02 15:04:05"),
+				UpdatedAt: user.UpdatedAt.Time.Format("2006-01-02 15:04:05"),
+			}
+		}
+
+		return &model.APIResponsePaginationUser{
+			Status:     "success",
+			Message:    "users retrieved successfully",
+			Data:       graphQlUsers,
+			Pagination: paginationMeta,
+		}, nil
+	})
 }
 
 // FindByIDUser is the resolver for the findByIdUser field.
 func (r *queryResolver) FindByIDUser(ctx context.Context, input model.FindByIDUserInput) (*model.APIResponseUserResponse, error) {
-	id := int(input.ID)
-	if id == 0 {
-		return nil, fmt.Errorf("invalid user ID")
-	}
+	return ResolverHandle(r.ResolverHandle, "FindByIDUser", ctx, func(ctx context.Context) (*model.APIResponseUserResponse, error) {
+		id := int(input.ID)
 
-	user, errResp := r.UserGraphql.UserService.FindByID(id)
-	if errResp != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(errResp)
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("invalid user ID")
+		}
 
-	return r.UserGraphql.Mapping.ToGraphqlResponseUser("success", "user retrieved successfully", user), nil
+		user, errResp := r.UserGraphql.UserService.FindByID(ctx, id)
+		if errResp != nil {
+			return nil, r.handleGraphQLError(errResp, "FindByIDUser")
+		}
+
+		return &model.APIResponseUserResponse{
+			Status:  "success",
+			Message: "user retrieved successfully",
+			Data: &model.UserResponse{
+				ID:        int32(user.UserID),
+				Firstname: user.Firstname,
+				Lastname:  user.Lastname,
+				Email:     user.Email,
+				CreatedAt: user.CreatedAt.Time.Format("2006-01-02 15:04:05"),
+				UpdatedAt: user.UpdatedAt.Time.Format("2006-01-02 15:04:05"),
+			},
+		}, nil
+	})
 }
 
 // FindByActiveUsers is the resolver for the findByActiveUsers field.
 func (r *queryResolver) FindByActiveUsers(ctx context.Context, input *model.FindAllUserInput) (*model.APIResponsePaginationUserDeleteAt, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindByActiveUsers", ctx, func(ctx context.Context) (*model.APIResponsePaginationUserDeleteAt, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	reqService := requests.FindAllUsers{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
+		reqService := requests.FindAllUsers{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
 
-	users, totalRecords, errResp := r.UserGraphql.UserService.FindByActive(&reqService)
-	if errResp != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(errResp)
-	}
+		users, totalRecords, errResp := r.UserGraphql.UserService.FindByActive(ctx, &reqService)
+		if errResp != nil {
+			return nil, r.handleGraphQLError(errResp, "FindByActiveUsers")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
-	paginationMeta := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalRecords: *totalRecords,
-		TotalPages:   totalPages,
-	}
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	return r.UserGraphql.Mapping.ToGraphqlResponsePaginationUserDeleteAt("success", "active users retrieved successfully", users, paginationMeta), nil
+		graphQlUsers := make([]*model.UserResponseDeleteAt, len(users))
+		for i, user := range users {
+			deletedAt := user.DeletedAt.Time.Format("2006-01-02 15:04:05")
+			graphQlUsers[i] = &model.UserResponseDeleteAt{
+				ID:        int32(user.UserID),
+				Firstname: user.Firstname,
+				Lastname:  user.Lastname,
+				Email:     user.Email,
+				CreatedAt: user.CreatedAt.Time.Format("2006-01-02 15:04:05"),
+				UpdatedAt: user.UpdatedAt.Time.Format("2006-01-02 15:04:05"),
+				DeletedAt: &deletedAt,
+			}
+		}
+
+		return &model.APIResponsePaginationUserDeleteAt{
+			Status:     "success",
+			Message:    "active users retrieved successfully",
+			Data:       graphQlUsers,
+			Pagination: paginationMeta,
+		}, nil
+	})
 }
 
 // FindByTrashedUsers is the resolver for the findByTrashedUsers field.
 func (r *queryResolver) FindByTrashedUsers(ctx context.Context, input *model.FindAllUserInput) (*model.APIResponsePaginationUserDeleteAt, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindByTrashedUsers", ctx, func(ctx context.Context) (*model.APIResponsePaginationUserDeleteAt, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	reqService := requests.FindAllUsers{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
+		reqService := requests.FindAllUsers{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
 
-	users, totalRecords, errResp := r.UserGraphql.UserService.FindByTrashed(&reqService)
-	if errResp != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(errResp)
-	}
+		users, totalRecords, errResp := r.UserGraphql.UserService.FindByTrashed(ctx, &reqService)
+		if errResp != nil {
+			return nil, r.handleGraphQLError(errResp, "FindByTrashedUsers")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
-	paginationMeta := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalRecords: *totalRecords,
-		TotalPages:   totalPages,
-	}
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	return r.UserGraphql.Mapping.ToGraphqlResponsePaginationUserDeleteAt("success", "trashed users retrieved successfully", users, paginationMeta), nil
+		graphQlUsers := make([]*model.UserResponseDeleteAt, len(users))
+		for i, user := range users {
+			deletedAt := user.DeletedAt.Time.Format("2006-01-02 15:04:05")
+			graphQlUsers[i] = &model.UserResponseDeleteAt{
+				ID:        int32(user.UserID),
+				Firstname: user.Firstname,
+				Lastname:  user.Lastname,
+				Email:     user.Email,
+				CreatedAt: user.CreatedAt.Time.Format("2006-01-02 15:04:05"),
+				UpdatedAt: user.UpdatedAt.Time.Format("2006-01-02 15:04:05"),
+				DeletedAt: &deletedAt,
+			}
+		}
+
+		return &model.APIResponsePaginationUserDeleteAt{
+			Status:     "success",
+			Message:    "trashed users retrieved successfully",
+			Data:       graphQlUsers,
+			Pagination: paginationMeta,
+		}, nil
+	})
 }

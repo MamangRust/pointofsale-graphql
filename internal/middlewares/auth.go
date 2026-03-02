@@ -67,7 +67,7 @@ func AuthMiddleware(tm auth.TokenManager, logger logger.LoggerInterface) func(ht
 			}
 
 			tokenString := parts[1]
-			userID, err := tm.ValidateToken(tokenString)
+			userId, err := tm.ValidateToken(tokenString)
 			if err != nil {
 				logger.Debug("Token validation failed",
 					zap.Error(err),
@@ -77,17 +77,13 @@ func AuthMiddleware(tm auth.TokenManager, logger logger.LoggerInterface) func(ht
 				return
 			}
 
-			logger.Debug("Token validated successfully",
-				zap.Int("user_id", userID),
-			)
-
-			ctx := mycontext.WithUserID(r.Context(), userID)
+			ctx := mycontext.WithUserID(r.Context(), userId)
 			next.ServeHTTP(w, r.WithContext(ctx))
 
 			logger.Debug("Request completed",
 				zap.String("path", r.URL.Path),
 				zap.Duration("duration", time.Since(start)),
-				zap.Int("user_id", userID),
+				zap.Int("user_id", userId),
 			)
 		})
 	}

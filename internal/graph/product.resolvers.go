@@ -14,466 +14,728 @@ import (
 	"time"
 
 	"github.com/MamangRust/pointofsalegraphql/internal/domain/requests"
-	"github.com/MamangRust/pointofsalegraphql/internal/domain/response"
 	"github.com/MamangRust/pointofsalegraphql/internal/graph/model"
-	"github.com/MamangRust/pointofsalegraphql/pkg/errors/product_errors"
+	"github.com/MamangRust/pointofsalegraphql/pkg/errors"
 )
 
 // CreateProduct is the resolver for the createProduct field.
 func (r *mutationResolver) CreateProduct(ctx context.Context, input model.CreateProductInput) (*model.APIResponseProduct, error) {
-	var imagePath string
+	return ResolverHandle(r.ResolverHandle, "CreateProduct", ctx, func(ctx context.Context) (*model.APIResponseProduct, error) {
+		var imagePath string
 
-	if input.Image.Filename != "" && input.Image.ContentType != "" {
-		upload := input.Image.File
-		ext := filepath.Ext(input.Image.Filename)
-		filename := fmt.Sprintf("%d%s", time.Now().UnixNano(), ext)
-		imagePath = filepath.Join("uploads/products", filename)
+		// Handle Image Upload
+		if input.Image.Filename != "" && input.Image.ContentType != "" {
+			upload := input.Image.File
+			ext := filepath.Ext(input.Image.Filename)
+			filename := fmt.Sprintf("%d%s", time.Now().UnixNano(), ext)
+			imagePath = filepath.Join("uploads/products", filename)
 
-		if err := r.ProductGraphql.ImageUpload.EnsureUploadDirectory("uploads/products"); err != nil {
-			return nil, fmt.Errorf("failed to create upload directory: %w", err)
+			if err := r.ProductGraphql.ImageUpload.EnsureUploadDirectory("uploads/products"); err != nil {
+				return nil, r.handleGraphQLError(err, "CreateProduct")
+			}
+
+			out, err := os.Create(imagePath)
+			if err != nil {
+				return nil, r.handleGraphQLError(err, "CreateProduct")
+			}
+			defer out.Close()
+
+			if _, err := io.Copy(out, upload); err != nil {
+				r.ProductGraphql.ImageUpload.CleanupImageOnFailure(imagePath)
+				return nil, r.handleGraphQLError(err, "CreateProduct")
+			}
 		}
 
-		out, err := os.Create(imagePath)
+		req := &requests.CreateProductRequest{
+			MerchantID:   int(input.MerchantID),
+			CategoryID:   int(input.CategoryID),
+			Name:         input.Name,
+			Description:  *input.Description,
+			Price:        int(input.Price),
+			CountInStock: int(input.CountInStock),
+			Brand:        *input.Brand,
+			Weight:       int(*input.Weight),
+			ImageProduct: imagePath,
+		}
+
+		if err := req.Validate(); err != nil {
+			validations := r.parseValidationErrors(err)
+			return nil, errors.NewValidationError(validations)
+		}
+
+		product, err := r.ProductGraphql.ProductService.CreateProduct(ctx, req)
 		if err != nil {
-			return nil, fmt.Errorf("failed to create image file: %w", err)
+			return nil, r.handleGraphQLError(err, "CreateProduct")
 		}
-		defer out.Close()
 
-		if _, err := io.Copy(out, upload); err != nil {
-			r.ProductGraphql.ImageUpload.CleanupImageOnFailure(imagePath)
-			return nil, fmt.Errorf("failed to save uploaded image: %w", err)
+		created := product.CreatedAt.Time.String()
+		updated := product.UpdatedAt.Time.String()
+
+		so := &model.APIResponseProduct{
+			Status:  "success",
+			Message: "Successfully created product",
+			Data: &model.ProductResponse{
+				ID:           product.ProductID,
+				MerchantID:   product.MerchantID,
+				CategoryID:   product.CategoryID,
+				Name:         product.Name,
+				Description:  product.Description,
+				Price:        product.Price,
+				CountInStock: product.CountInStock,
+				Brand:        product.Brand,
+				Weight:       product.Weight,
+				SlugProduct:  product.SlugProduct,
+				ImageProduct: product.ImageProduct,
+				Barcode:      product.Barcode,
+				CreatedAt:    created,
+				UpdatedAt:    updated,
+			},
 		}
-	}
 
-	req := &requests.CreateProductRequest{
-		MerchantID:   int(input.MerchantID),
-		CategoryID:   int(input.CategoryID),
-		Name:         input.Name,
-		Description:  *input.Description,
-		Price:        int(input.Price),
-		CountInStock: int(input.CountInStock),
-		Brand:        *input.Brand,
-		Weight:       int(*input.Weight),
-		ImageProduct: imagePath,
-	}
-
-	if err := req.Validate(); err != nil {
-		return nil, fmt.Errorf("validation failed: %w", err)
-	}
-
-	product, err := r.ProductGraphql.ProductService.CreateProduct(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
-
-	so := r.ProductGraphql.Mapping.ToGraphqlResponseProduct("success", "Successfully created product", product)
-
-	return so, nil
+		return so, nil
+	})
 }
 
 // UpdateProduct is the resolver for the updateProduct field.
 func (r *mutationResolver) UpdateProduct(ctx context.Context, input model.UpdateProductInput) (*model.APIResponseProduct, error) {
-	var imagePath string
+	return ResolverHandle(r.ResolverHandle, "UpdateProduct", ctx, func(ctx context.Context) (*model.APIResponseProduct, error) {
+		var imagePath string
 
-	if input.Image != nil && input.Image.Filename != "" {
-		upload := input.Image.File
-		ext := filepath.Ext(input.Image.Filename)
-		filename := fmt.Sprintf("%d%s", time.Now().UnixNano(), ext)
-		imagePath = filepath.Join("uploads/products", filename)
+		// Handle Image Upload
+		if input.Image != nil && input.Image.Filename != "" {
+			upload := input.Image.File
+			ext := filepath.Ext(input.Image.Filename)
+			filename := fmt.Sprintf("%d%s", time.Now().UnixNano(), ext)
+			imagePath = filepath.Join("uploads/products", filename)
 
-		if err := r.ProductGraphql.ImageUpload.EnsureUploadDirectory("uploads/products"); err != nil {
-			return nil, fmt.Errorf("failed to create upload directory: %w", err)
+			if err := r.ProductGraphql.ImageUpload.EnsureUploadDirectory("uploads/products"); err != nil {
+				return nil, r.handleGraphQLError(err, "UpdateProduct")
+			}
+
+			out, err := os.Create(imagePath)
+			if err != nil {
+				return nil, r.handleGraphQLError(err, "UpdateProduct")
+			}
+			defer out.Close()
+
+			if _, err := io.Copy(out, upload); err != nil {
+				r.ProductGraphql.ImageUpload.CleanupImageOnFailure(imagePath)
+				return nil, r.handleGraphQLError(err, "UpdateProduct")
+			}
 		}
 
-		out, err := os.Create(imagePath)
+		id := int(input.ProductID)
+		if id <= 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
+
+		req := &requests.UpdateProductRequest{
+			ProductID:    &id,
+			MerchantID:   int(input.MerchantID),
+			CategoryID:   int(input.CategoryID),
+			Name:         *input.Name,
+			Description:  *input.Description,
+			Price:        int(*input.Price),
+			CountInStock: int(*input.CountInStock),
+			Brand:        *input.Brand,
+			Weight:       int(*input.Weight),
+		}
+
+		if imagePath != "" {
+			req.ImageProduct = imagePath
+		}
+
+		if err := req.Validate(); err != nil {
+			validations := r.parseValidationErrors(err)
+			return nil, errors.NewValidationError(validations)
+		}
+
+		product, err := r.ProductGraphql.ProductService.UpdateProduct(ctx, req)
 		if err != nil {
-			return nil, fmt.Errorf("failed to create image file: %w", err)
+			return nil, r.handleGraphQLError(err, "UpdateProduct")
 		}
-		defer out.Close()
 
-		if _, err := io.Copy(out, upload); err != nil {
-			r.ProductGraphql.ImageUpload.CleanupImageOnFailure(imagePath)
-			return nil, fmt.Errorf("failed to save uploaded image: %w", err)
+		created := product.CreatedAt.Time.String()
+		updated := product.UpdatedAt.Time.String()
+
+		so := &model.APIResponseProduct{
+			Status:  "success",
+			Message: "Successfully updated product",
+			Data: &model.ProductResponse{
+				ID:           product.ProductID,
+				MerchantID:   product.MerchantID,
+				CategoryID:   product.CategoryID,
+				Name:         product.Name,
+				Description:  product.Description,
+				Price:        product.Price,
+				CountInStock: product.CountInStock,
+				Brand:        product.Brand,
+				Weight:       product.Weight,
+				SlugProduct:  product.SlugProduct,
+				ImageProduct: product.ImageProduct,
+				Barcode:      product.Barcode,
+				CreatedAt:    created,
+				UpdatedAt:    updated,
+			},
 		}
-	}
 
-	id := int(input.ProductID)
-	if id <= 0 {
-		return nil, fmt.Errorf("invalid product ID")
-	}
-
-	req := &requests.UpdateProductRequest{
-		ProductID:    &id,
-		MerchantID:   int(input.MerchantID),
-		CategoryID:   int(input.CategoryID),
-		Name:         *input.Name,
-		Description:  *input.Description,
-		Price:        int(*input.Price),
-		CountInStock: int(*input.CountInStock),
-		Brand:        *input.Brand,
-		Weight:       int(*input.Weight),
-	}
-
-	if imagePath != "" {
-		req.ImageProduct = imagePath
-	}
-
-	if err := req.Validate(); err != nil {
-		return nil, fmt.Errorf("validation failed: %w", err)
-	}
-
-	product, err := r.ProductGraphql.ProductService.UpdateProduct(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
-
-	so := r.ProductGraphql.Mapping.ToGraphqlResponseProduct("success", "Successfully updated product", product)
-	return so, nil
+		return so, nil
+	})
 }
 
 // TrashedProduct is the resolver for the trashedProduct field.
 func (r *mutationResolver) TrashedProduct(ctx context.Context, input model.FindByIDProductInput) (*model.APIResponseProductDeleteAt, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "TrashedProduct", ctx, func(ctx context.Context) (*model.APIResponseProductDeleteAt, error) {
+		id := int(input.ID)
 
-	if id == 0 {
-		return nil, product_errors.ErrGraphqlInvalidID
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	product, err := r.ProductGraphql.ProductService.TrashProduct(id)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		product, err := r.ProductGraphql.ProductService.TrashedProduct(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "TrashedProduct")
+		}
 
-	so := r.ProductGraphql.Mapping.ToGraphqlResponseProductDeleteAt(
-		"success", "Successfully trashed product", product,
-	)
+		created := product.CreatedAt.Time.String()
+		updated := product.UpdatedAt.Time.String()
+		deleted := product.DeletedAt.Time.String()
 
-	return so, nil
+		so := &model.APIResponseProductDeleteAt{
+			Status:  "success",
+			Message: "Successfully trashed product",
+			Data: &model.ProductResponseDeleteAt{
+				ID:           product.ProductID,
+				MerchantID:   product.MerchantID,
+				CategoryID:   product.CategoryID,
+				Name:         product.Name,
+				Description:  product.Description,
+				Price:        product.Price,
+				CountInStock: product.CountInStock,
+				Brand:        product.Brand,
+				Weight:       product.Weight,
+				SlugProduct:  product.SlugProduct,
+				ImageProduct: product.ImageProduct,
+				Barcode:      product.Barcode,
+				CreatedAt:    created,
+				UpdatedAt:    updated,
+				DeletedAt:    &deleted,
+			},
+		}
+
+		return so, nil
+	})
 }
 
 // RestoreProduct is the resolver for the restoreProduct field.
 func (r *mutationResolver) RestoreProduct(ctx context.Context, input model.FindByIDProductInput) (*model.APIResponseProductDeleteAt, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "RestoreProduct", ctx, func(ctx context.Context) (*model.APIResponseProductDeleteAt, error) {
+		id := int(input.ID)
 
-	if id == 0 {
-		return nil, product_errors.ErrGraphqlInvalidID
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	product, err := r.ProductGraphql.ProductService.RestoreProduct(id)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		product, err := r.ProductGraphql.ProductService.RestoreProduct(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "RestoreProduct")
+		}
 
-	so := r.ProductGraphql.Mapping.ToGraphqlResponseProductDeleteAt(
-		"success", "Successfully restored product", product,
-	)
+		created := product.CreatedAt.Time.String()
+		updated := product.UpdatedAt.Time.String()
+		deleted := product.DeletedAt.Time.String()
 
-	return so, nil
+		so := &model.APIResponseProductDeleteAt{
+			Status:  "success",
+			Message: "Successfully restored product",
+			Data: &model.ProductResponseDeleteAt{
+				ID:           product.ProductID,
+				MerchantID:   product.MerchantID,
+				CategoryID:   product.CategoryID,
+				Name:         product.Name,
+				Description:  product.Description,
+				Price:        product.Price,
+				CountInStock: product.CountInStock,
+				Brand:        product.Brand,
+				Weight:       product.Weight,
+				SlugProduct:  product.SlugProduct,
+				ImageProduct: product.ImageProduct,
+				Barcode:      product.Barcode,
+				CreatedAt:    created,
+				UpdatedAt:    updated,
+				DeletedAt:    &deleted,
+			},
+		}
+
+		return so, nil
+	})
 }
 
 // DeleteProductPermanent is the resolver for the deleteProductPermanent field.
 func (r *mutationResolver) DeleteProductPermanent(ctx context.Context, input model.FindByIDProductInput) (*model.APIResponseProductDelete, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "DeleteProductPermanent", ctx, func(ctx context.Context) (*model.APIResponseProductDelete, error) {
+		id := int(input.ID)
 
-	if id == 0 {
-		return nil, product_errors.ErrGraphqlInvalidID
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	_, err := r.ProductGraphql.ProductService.DeleteProductPermanent(id)
+		_, err := r.ProductGraphql.ProductService.DeleteProductPermanent(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "DeleteProductPermanent")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		so := &model.APIResponseProductDelete{
+			Status:  "success",
+			Message: "Successfully deleted product",
+		}
 
-	so := r.ProductGraphql.Mapping.ToGraphqlResponseProductDelete("success", "Successfully deleted product")
-
-	return so, nil
+		return so, nil
+	})
 }
 
 // RestoreAllProduct is the resolver for the restoreAllProduct field.
 func (r *mutationResolver) RestoreAllProduct(ctx context.Context) (*model.APIResponseProductAll, error) {
-	_, err := r.ProductGraphql.ProductService.RestoreAllProducts()
+	return ResolverHandle(r.ResolverHandle, "RestoreAllProduct", ctx, func(ctx context.Context) (*model.APIResponseProductAll, error) {
+		_, err := r.ProductGraphql.ProductService.RestoreAllProducts(ctx)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "RestoreAllProduct")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		so := &model.APIResponseProductAll{
+			Status:  "success",
+			Message: "Successfully restored all product",
+		}
 
-	so := r.ProductGraphql.Mapping.ToGraphqlResponseProductAll("success", "Successfully restore all product")
-
-	return so, nil
+		return so, nil
+	})
 }
 
 // DeleteAllProductPermanent is the resolver for the deleteAllProductPermanent field.
 func (r *mutationResolver) DeleteAllProductPermanent(ctx context.Context) (*model.APIResponseProductAll, error) {
-	_, err := r.ProductGraphql.ProductService.DeleteAllProductsPermanent()
+	return ResolverHandle(r.ResolverHandle, "DeleteAllProductPermanent", ctx, func(ctx context.Context) (*model.APIResponseProductAll, error) {
+		_, err := r.ProductGraphql.ProductService.DeleteAllProductPermanent(ctx)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "DeleteAllProductPermanent")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		so := &model.APIResponseProductAll{
+			Status:  "success",
+			Message: "Successfully deleted all product",
+		}
 
-	so := r.ProductGraphql.Mapping.ToGraphqlResponseProductAll("success", "Successfully deleted all product")
-
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindAllProduct is the resolver for the findAllProduct field.
 func (r *queryResolver) FindAllProduct(ctx context.Context, input *model.FindAllProductInput) (*model.APIResponsePaginationProduct, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindAllProduct", ctx, func(ctx context.Context) (*model.APIResponsePaginationProduct, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	req := &requests.FindAllProducts{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
+		req := &requests.FindAllProducts{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
 
-	products, totalRecords, err := r.ProductGraphql.ProductService.FindAll(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		products, totalRecords, err := r.ProductGraphql.ProductService.FindAllProducts(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindAllProduct")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		var data []*model.ProductResponse
+		for _, p := range products {
+			created := p.CreatedAt.Time.String()
+			updated := p.UpdatedAt.Time.String()
 
-	pagination := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+			data = append(data, &model.ProductResponse{
+				ID:           p.ProductID,
+				MerchantID:   p.MerchantID,
+				CategoryID:   p.CategoryID,
+				Name:         p.Name,
+				Description:  p.Description,
+				Price:        p.Price,
+				CountInStock: p.CountInStock,
+				Brand:        p.Brand,
+				Weight:       p.Weight,
+				SlugProduct:  p.SlugProduct,
+				ImageProduct: p.ImageProduct,
+				Barcode:      p.Barcode,
+				CreatedAt:    created,
+				UpdatedAt:    updated,
+			})
+		}
 
-	so := r.ProductGraphql.Mapping.ToGraphqlResponsePaginationProduct(
-		"success",
-		"Successfully fetched products",
-		products,
-		pagination,
-	)
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalPages:   int32(totalPages),
+			TotalRecords: int32(*totalRecords),
+		}
 
-	return so, nil
+		so := &model.APIResponsePaginationProduct{
+			Status:     "success",
+			Message:    "Successfully fetched products",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
+
+		return so, nil
+	})
 }
 
 // FindByMerchantProduct is the resolver for the findByMerchantProduct field.
 func (r *queryResolver) FindByMerchantProduct(ctx context.Context, input model.FindAllProductMerchantInput) (*model.APIResponsePaginationProduct, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
-	merchantId := int(input.MerchantID)
-	min_price := int(*input.MinPrice)
-	max_price := int(*input.MaxPrice)
+	return ResolverHandle(r.ResolverHandle, "FindByMerchantProduct", ctx, func(ctx context.Context) (*model.APIResponsePaginationProduct, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
+		merchantId := int(input.MerchantID)
+		min_price := int(*input.MinPrice)
+		max_price := int(*input.MaxPrice)
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	if min_price <= 0 {
-		min_price = 0
-	}
+		if min_price <= 0 {
+			min_price = 0
+		}
 
-	if max_price <= 0 {
-		max_price = 0
-	}
+		if max_price <= 0 {
+			max_price = 0
+		}
 
-	req := &requests.ProductByMerchantRequest{
-		Page:       page,
-		PageSize:   pageSize,
-		Search:     *search,
-		MinPrice:   &min_price,
-		MaxPrice:   &max_price,
-		MerchantID: merchantId,
-	}
+		req := &requests.ProductByMerchantRequest{
+			Page:       page,
+			PageSize:   pageSize,
+			Search:     *search,
+			MinPrice:   min_price,
+			MaxPrice:   max_price,
+			MerchantID: merchantId,
+		}
 
-	products, totalRecords, err := r.ProductGraphql.ProductService.FindByMerchant(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		products, totalRecords, err := r.ProductGraphql.ProductService.FindByMerchant(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByMerchantProduct")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		var data []*model.ProductResponse
+		for _, p := range products {
+			created := p.CreatedAt.Time.String()
+			updated := p.UpdatedAt.Time.String()
 
-	pagination := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+			data = append(data, &model.ProductResponse{
+				ID:           p.ProductID,
+				MerchantID:   p.MerchantID,
+				CategoryID:   p.CategoryID,
+				Name:         p.Name,
+				Description:  p.Description,
+				Price:        p.Price,
+				CountInStock: p.CountInStock,
+				Brand:        p.Brand,
+				Weight:       p.Weight,
+				SlugProduct:  p.SlugProduct,
+				ImageProduct: p.ImageProduct,
+				Barcode:      p.Barcode,
+				CreatedAt:    created,
+				UpdatedAt:    updated,
+			})
+		}
 
-	so := r.ProductGraphql.Mapping.ToGraphqlResponsePaginationProduct(
-		"success",
-		"Successfully fetched products",
-		products,
-		pagination,
-	)
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalPages:   int32(totalPages),
+			TotalRecords: int32(*totalRecords),
+		}
 
-	return so, nil
+		so := &model.APIResponsePaginationProduct{
+			Status:     "success",
+			Message:    "Successfully fetched products",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
+
+		return so, nil
+	})
 }
 
 // FindByCategoryProduct is the resolver for the findByCategoryProduct field.
 func (r *queryResolver) FindByCategoryProduct(ctx context.Context, input model.FindAllProductCategoryInput) (*model.APIResponsePaginationProduct, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
-	categoryName := input.CategoryName
-	min_price := int(*input.MinPrice)
-	max_price := int(*input.MaxPrice)
+	return ResolverHandle(r.ResolverHandle, "FindByCategoryProduct", ctx, func(ctx context.Context) (*model.APIResponsePaginationProduct, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
+		categoryName := input.CategoryName
+		min_price := int(*input.MinPrice)
+		max_price := int(*input.MaxPrice)
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	if min_price <= 0 {
-		min_price = 0
-	}
+		if min_price <= 0 {
+			min_price = 0
+		}
 
-	if max_price <= 0 {
-		max_price = 0
-	}
+		if max_price <= 0 {
+			max_price = 0
+		}
 
-	req := &requests.ProductByCategoryRequest{
-		Page:         page,
-		PageSize:     pageSize,
-		Search:       *search,
-		MinPrice:     &min_price,
-		MaxPrice:     &max_price,
-		CategoryName: *categoryName,
-	}
+		req := &requests.ProductByCategoryRequest{
+			Page:         page,
+			PageSize:     pageSize,
+			Search:       *search,
+			MinPrice:     min_price,
+			MaxPrice:     max_price,
+			CategoryName: *categoryName,
+		}
 
-	products, totalRecords, err := r.ProductGraphql.ProductService.FindByCategory(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		products, totalRecords, err := r.ProductGraphql.ProductService.FindByCategory(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByCategoryProduct")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		var data []*model.ProductResponse
+		for _, p := range products {
+			created := p.CreatedAt.Time.String()
+			updated := p.UpdatedAt.Time.String()
 
-	pagination := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+			data = append(data, &model.ProductResponse{
+				ID:           p.ProductID,
+				MerchantID:   p.MerchantID,
+				CategoryID:   p.CategoryID,
+				Name:         p.Name,
+				Description:  p.Description,
+				Price:        p.Price,
+				CountInStock: p.CountInStock,
+				Brand:        p.Brand,
+				Weight:       p.Weight,
+				SlugProduct:  p.SlugProduct,
+				ImageProduct: p.ImageProduct,
+				Barcode:      p.Barcode,
+				CreatedAt:    created,
+				UpdatedAt:    updated,
+			})
+		}
 
-	so := r.ProductGraphql.Mapping.ToGraphqlResponsePaginationProduct(
-		"success",
-		"Successfully fetched products",
-		products,
-		pagination,
-	)
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalPages:   int32(totalPages),
+			TotalRecords: int32(*totalRecords),
+		}
 
-	return so, nil
+		so := &model.APIResponsePaginationProduct{
+			Status:     "success",
+			Message:    "Successfully fetched products",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
+
+		return so, nil
+	})
 }
 
 // FindByIDProduct is the resolver for the findByIdProduct field.
 func (r *queryResolver) FindByIDProduct(ctx context.Context, input model.FindByIDProductInput) (*model.APIResponseProduct, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "FindByIDProduct", ctx, func(ctx context.Context) (*model.APIResponseProduct, error) {
+		id := int(input.ID)
 
-	if id <= 0 {
-		return nil, product_errors.ErrGraphqlInvalidID
-	}
+		if id <= 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	res, err := r.ProductGraphql.ProductService.FindById(id)
+		res, err := r.ProductGraphql.ProductService.FindById(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByIDProduct")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		created := res.CreatedAt.Time.String()
+		updated := res.UpdatedAt.Time.String()
 
-	so := r.ProductGraphql.Mapping.ToGraphqlResponseProduct("success", "Successfully fetched product", res)
+		so := &model.APIResponseProduct{
+			Status:  "success",
+			Message: "Successfully fetched product",
+			Data: &model.ProductResponse{
+				ID:           res.ProductID,
+				MerchantID:   res.MerchantID,
+				CategoryID:   res.CategoryID,
+				Name:         res.Name,
+				Description:  res.Description,
+				Price:        res.Price,
+				CountInStock: res.CountInStock,
+				Brand:        res.Brand,
+				Weight:       res.Weight,
+				SlugProduct:  res.SlugProduct,
+				ImageProduct: res.ImageProduct,
+				Barcode:      res.Barcode,
+				CreatedAt:    created,
+				UpdatedAt:    updated,
+			},
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindByActiveProduct is the resolver for the findByActiveProduct field.
 func (r *queryResolver) FindByActiveProduct(ctx context.Context, input *model.FindAllProductInput) (*model.APIResponsePaginationProductDeleteAt, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindByActiveProduct", ctx, func(ctx context.Context) (*model.APIResponsePaginationProductDeleteAt, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	req := &requests.FindAllProducts{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
+		req := &requests.FindAllProducts{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
 
-	products, totalRecords, err := r.ProductGraphql.ProductService.FindByActive(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		products, totalRecords, err := r.ProductGraphql.ProductService.FindByActive(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByActiveProduct")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		var data []*model.ProductResponseDeleteAt
+		for _, p := range products {
+			created := p.CreatedAt.Time.String()
+			updated := p.UpdatedAt.Time.String()
+			deleted := ""
+			if p.DeletedAt.Valid {
+				deleted = p.DeletedAt.Time.String()
+			}
 
-	pagination := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+			data = append(data, &model.ProductResponseDeleteAt{
+				ID:           p.ProductID,
+				MerchantID:   p.MerchantID,
+				CategoryID:   p.CategoryID,
+				Name:         p.Name,
+				Description:  p.Description,
+				Price:        p.Price,
+				CountInStock: p.CountInStock,
+				Brand:        p.Brand,
+				Weight:       p.Weight,
+				SlugProduct:  p.SlugProduct,
+				ImageProduct: p.ImageProduct,
+				Barcode:      p.Barcode,
+				CreatedAt:    created,
+				UpdatedAt:    updated,
+				DeletedAt:    &deleted,
+			})
+		}
 
-	so := r.ProductGraphql.Mapping.ToGraphqlResponsePaginationProductDeleteAt(
-		"success",
-		"Successfully fetched products",
-		products,
-		pagination,
-	)
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalPages:   int32(totalPages),
+			TotalRecords: int32(*totalRecords),
+		}
 
-	return so, nil
+		so := &model.APIResponsePaginationProductDeleteAt{
+			Status:     "success",
+			Message:    "Successfully fetched products",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
+
+		return so, nil
+	})
 }
 
 // FindByTrashedProduct is the resolver for the findByTrashedProduct field.
 func (r *queryResolver) FindByTrashedProduct(ctx context.Context, input *model.FindAllProductInput) (*model.APIResponsePaginationProductDeleteAt, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindByTrashedProduct", ctx, func(ctx context.Context) (*model.APIResponsePaginationProductDeleteAt, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	req := &requests.FindAllProducts{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
+		req := &requests.FindAllProducts{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
 
-	products, totalRecords, err := r.ProductGraphql.ProductService.FindByTrashed(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		products, totalRecords, err := r.ProductGraphql.ProductService.FindByTrashed(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByTrashedProduct")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		var data []*model.ProductResponseDeleteAt
+		for _, p := range products {
+			created := p.CreatedAt.Time.String()
+			updated := p.UpdatedAt.Time.String()
+			deleted := p.DeletedAt.Time.String()
 
-	pagination := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+			data = append(data, &model.ProductResponseDeleteAt{
+				ID:           p.ProductID,
+				MerchantID:   p.MerchantID,
+				CategoryID:   p.CategoryID,
+				Name:         p.Name,
+				Description:  p.Description,
+				Price:        p.Price,
+				CountInStock: p.CountInStock,
+				Brand:        p.Brand,
+				Weight:       p.Weight,
+				SlugProduct:  p.SlugProduct,
+				ImageProduct: p.ImageProduct,
+				Barcode:      p.Barcode,
+				CreatedAt:    created,
+				UpdatedAt:    updated,
+				DeletedAt:    &deleted,
+			})
+		}
 
-	so := r.ProductGraphql.Mapping.ToGraphqlResponsePaginationProductDeleteAt(
-		"success",
-		"Successfully fetched products",
-		products,
-		pagination,
-	)
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalPages:   int32(totalPages),
+			TotalRecords: int32(*totalRecords),
+		}
 
-	return so, nil
+		so := &model.APIResponsePaginationProductDeleteAt{
+			Status:     "success",
+			Message:    "Successfully fetched products",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
+
+		return so, nil
+	})
 }

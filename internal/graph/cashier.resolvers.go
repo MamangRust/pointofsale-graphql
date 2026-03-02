@@ -7,611 +7,973 @@ package graph
 import (
 	"context"
 	"math"
+	"time"
 
 	"github.com/MamangRust/pointofsalegraphql/internal/domain/requests"
-	"github.com/MamangRust/pointofsalegraphql/internal/domain/response"
 	"github.com/MamangRust/pointofsalegraphql/internal/graph/model"
-	"github.com/MamangRust/pointofsalegraphql/pkg/errors/cashier_errors"
+	"github.com/MamangRust/pointofsalegraphql/pkg/errors"
 )
 
 // CreateCashier is the resolver for the createCashier field.
 func (r *mutationResolver) CreateCashier(ctx context.Context, input model.CreateCashierRequest) (*model.APIResponseCashier, error) {
-	req := &requests.CreateCashierRequest{
-		Name:       input.Name,
-		MerchantID: int(input.MerchantID),
-		UserID:     int(input.UserID),
-	}
+	return ResolverHandle(r.ResolverHandle, "CreateCashier", ctx, func(ctx context.Context) (*model.APIResponseCashier, error) {
+		req := &requests.CreateCashierRequest{
+			Name:       input.Name,
+			MerchantID: int(input.MerchantID),
+			UserID:     int(input.UserID),
+		}
 
-	if err := req.Validate(); err != nil {
-		return nil, cashier_errors.ErrGraphqlValidateCreateCashier
-	}
+		if err := req.Validate(); err != nil {
+			validations := r.parseValidationErrors(err)
+			return nil, errors.NewValidationError(validations)
+		}
 
-	cashier, err := r.CashierGraphql.CashierService.CreateCashier(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		cashier, err := r.CashierGraphql.CashierService.CreateCashier(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "CreateCashier")
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseCashier("success", "Successfully created cashier", cashier)
+		created := cashier.CreatedAt.Time.String()
+		updated := cashier.UpdatedAt.Time.String()
 
-	return so, nil
+		so := &model.APIResponseCashier{
+			Status:  "success",
+			Message: "Successfully created cashier",
+			Data: &model.CashierResponse{
+				ID:         cashier.CashierID,
+				MerchantID: cashier.MerchantID,
+				Name:       cashier.Name,
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+			},
+		}
+
+		return so, nil
+	})
 }
 
 // UpdateCashier is the resolver for the updateCashier field.
 func (r *mutationResolver) UpdateCashier(ctx context.Context, input model.UpdateCashierRequest) (*model.APIResponseCashier, error) {
-	id := int(input.CashierID)
+	return ResolverHandle(r.ResolverHandle, "UpdateCashier", ctx, func(ctx context.Context) (*model.APIResponseCashier, error) {
+		id := int(input.CashierID)
 
-	if id == 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidId
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	req := &requests.UpdateCashierRequest{
-		CashierID: &id,
-		Name:      input.Name,
-	}
+		req := &requests.UpdateCashierRequest{
+			CashierID: &id,
+			Name:      input.Name,
+		}
 
-	if err := req.Validate(); err != nil {
-		return nil, cashier_errors.ErrGraphqlValidateUpdateCashier
-	}
+		if err := req.Validate(); err != nil {
+			validations := r.parseValidationErrors(err)
+			return nil, errors.NewValidationError(validations)
+		}
 
-	cashier, err := r.CashierGraphql.CashierService.UpdateCashier(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		cashier, err := r.CashierGraphql.CashierService.UpdateCashier(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "UpdateCashier")
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseCashier("success", "Successfully updated cashier", cashier)
+		created := cashier.CreatedAt.Time.String()
+		updated := cashier.UpdatedAt.Time.String()
 
-	return so, nil
+		so := &model.APIResponseCashier{
+			Status:  "success",
+			Message: "Successfully updated cashier",
+			Data: &model.CashierResponse{
+				ID:         cashier.CashierID,
+				MerchantID: cashier.MerchantID,
+				Name:       cashier.Name,
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+			},
+		}
+
+		return so, nil
+	})
 }
 
 // TrashedCashier is the resolver for the trashedCashier field.
 func (r *mutationResolver) TrashedCashier(ctx context.Context, input model.FindByIDCashierRequest) (*model.APIResponseCashierDeleteAt, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "TrashedCashier", ctx, func(ctx context.Context) (*model.APIResponseCashierDeleteAt, error) {
+		id := int(input.ID)
 
-	if id == 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidId
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	cashier, err := r.CashierGraphql.CashierService.TrashedCashier(id)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		cashier, err := r.CashierGraphql.CashierService.TrashedCashier(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "TrashedCashier")
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseCashierDeleteAt("success", "Successfully trashed cashier", cashier)
+		created := cashier.CreatedAt.Time.Format(time.RFC3339)
+		updated := cashier.UpdatedAt.Time.Format(time.RFC3339)
 
-	return so, nil
+		var deleted *string
+		if cashier.DeletedAt.Valid {
+			d := cashier.DeletedAt.Time.Format(time.RFC3339)
+			deleted = &d
+		}
+
+		so := &model.APIResponseCashierDeleteAt{
+			Status:  "success",
+			Message: "Successfully trashed cashier",
+			Data: &model.CashierResponseDeleteAt{
+				ID:         cashier.CashierID,
+				MerchantID: cashier.MerchantID,
+				Name:       cashier.Name,
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+				DeletedAt:  deleted,
+			},
+		}
+
+		return so, nil
+	})
 }
 
 // RestoreCashier is the resolver for the restoreCashier field.
 func (r *mutationResolver) RestoreCashier(ctx context.Context, input model.FindByIDCashierRequest) (*model.APIResponseCashierDeleteAt, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "RestoreCashier", ctx, func(ctx context.Context) (*model.APIResponseCashierDeleteAt, error) {
+		id := int(input.ID)
 
-	if id == 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidId
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	cashier, err := r.CashierGraphql.CashierService.RestoreCashier(id)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		cashier, err := r.CashierGraphql.CashierService.RestoreCashier(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "RestoreCashier")
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseCashierDeleteAt("success", "Successfully restored cashier", cashier)
+		created := cashier.CreatedAt.Time.Format(time.RFC3339)
+		updated := cashier.UpdatedAt.Time.Format(time.RFC3339)
 
-	return so, nil
+		var deleted *string
+		if cashier.DeletedAt.Valid {
+			d := cashier.DeletedAt.Time.Format(time.RFC3339)
+			deleted = &d
+		}
+
+		so := &model.APIResponseCashierDeleteAt{
+			Status:  "success",
+			Message: "Successfully trashed cashier",
+			Data: &model.CashierResponseDeleteAt{
+				ID:         cashier.CashierID,
+				MerchantID: cashier.MerchantID,
+				Name:       cashier.Name,
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+				DeletedAt:  deleted,
+			},
+		}
+
+		return so, nil
+	})
 }
 
 // DeleteCashierPermanent is the resolver for the deleteCashierPermanent field.
 func (r *mutationResolver) DeleteCashierPermanent(ctx context.Context, input model.FindByIDCashierRequest) (*model.APIResponseCashierDelete, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "DeleteCashierPermanent", ctx, func(ctx context.Context) (*model.APIResponseCashierDelete, error) {
+		id := int(input.ID)
 
-	if id == 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidId
-	}
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	_, err := r.CashierGraphql.CashierService.DeleteCashierPermanent(id)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		_, err := r.CashierGraphql.CashierService.DeleteCashierPermanent(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "DeleteCashier")
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseCashierDelete("success", "Successfully deleted cashier permanently")
+		so := &model.APIResponseCashierDelete{
+			Status:  "success",
+			Message: "Successfully deleted cashier permanently",
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // RestoreAllCashier is the resolver for the restoreAllCashier field.
 func (r *mutationResolver) RestoreAllCashier(ctx context.Context) (*model.APIResponseCashierAll, error) {
-	_, err := r.CashierGraphql.CashierService.RestoreAllCashier()
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+	return ResolverHandle(r.ResolverHandle, "RestoreAllCashier", ctx, func(ctx context.Context) (*model.APIResponseCashierAll, error) {
+		_, err := r.CashierGraphql.CashierService.RestoreAllCashier(ctx)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "RestoreAll")
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseCashierAll("success", "Successfully restored all cashier")
+		so := &model.APIResponseCashierAll{
+			Status:  "success",
+			Message: "Successfully restored all cashier",
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // DeleteAllCashierPermanent is the resolver for the deleteAllCashierPermanent field.
 func (r *mutationResolver) DeleteAllCashierPermanent(ctx context.Context) (*model.APIResponseCashierAll, error) {
-	_, err := r.CashierGraphql.CashierService.DeleteAllCashierPermanent()
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+	return ResolverHandle(r.ResolverHandle, "DeleteAllCashierPermanent", ctx, func(ctx context.Context) (*model.APIResponseCashierAll, error) {
+		_, err := r.CashierGraphql.CashierService.DeleteAllCashierPermanent(ctx)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "DeleteAll")
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseCashierAll("success", "Successfully deleted all cashier permanently")
+		so := &model.APIResponseCashierAll{
+			Status:  "success",
+			Message: "Successfully deleted all cashier permanently",
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindMonthlyTotalSales is the resolver for the findMonthlyTotalSales field.
 func (r *queryResolver) FindMonthlyTotalSales(ctx context.Context, input model.FindYearMonthTotalSales) (*model.APIResponseCashierMonthlyTotalSales, error) {
-	year := input.Year
-	month := input.Month
+	return ResolverHandle(r.ResolverHandle, "FindMonthlyTotalSales", ctx, func(ctx context.Context) (*model.APIResponseCashierMonthlyTotalSales, error) {
+		if input.Year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	if year <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidYear
-	}
+		if input.Month <= 0 || input.Month >= 12 {
+			return nil, errors.NewBadRequestError("month is required")
+		}
 
-	if month <= 0 || month >= 12 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidMonth
-	}
+		reqService := requests.MonthTotalSales{
+			Year:  int(input.Year),
+			Month: int(input.Month),
+		}
 
-	reqService := requests.MonthTotalSales{
-		Year:  int(year),
-		Month: int(month),
-	}
+		result, err := r.CashierGraphql.CashierService.FindMonthlyTotalSales(ctx, &reqService)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthlyTotalSales")
+		}
 
-	result, err := r.CashierGraphql.CashierService.FindMonthlyTotalSales(&reqService)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		var data []*model.CashierResponseMonthTotalSales
+		for _, item := range result {
+			data = append(data, &model.CashierResponseMonthTotalSales{
+				Year:       item.Year,
+				Month:      item.Month,
+				TotalSales: item.TotalSales,
+			})
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseMonthlyTotalSales("success", "Monthly sales retrieved successfully", result)
+		so := &model.APIResponseCashierMonthlyTotalSales{
+			Status:  "success",
+			Message: "Monthly sales retrieved successfully",
+			Data:    data,
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindYearlyTotalSales is the resolver for the findYearlyTotalSales field.
 func (r *queryResolver) FindYearlyTotalSales(ctx context.Context, input model.FindYearTotalSales) (*model.APIResponseCashierYearlyTotalSales, error) {
-	year := int(input.Year)
+	return ResolverHandle(r.ResolverHandle, "FindYearlyTotalSales", ctx, func(ctx context.Context) (*model.APIResponseCashierYearlyTotalSales, error) {
+		year := int(input.Year)
 
-	if year <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidYear
-	}
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	result, err := r.CashierGraphql.CashierService.FindYearlyTotalSales(year)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		result, err := r.CashierGraphql.CashierService.FindYearlyTotalSales(ctx, year)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearlyTotalSales")
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseYearlyTotalSales("success", "Yearly sales retrieved successfully", result)
+		var data []*model.CashierResponseYearTotalSales
+		for _, item := range result {
+			data = append(data, &model.CashierResponseYearTotalSales{
+				Year:       item.Year,
+				TotalSales: item.TotalSales,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCashierYearlyTotalSales{
+			Status:  "success",
+			Message: "Yearly sales retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindMonthlyTotalSalesByID is the resolver for the findMonthlyTotalSalesById field.
 func (r *queryResolver) FindMonthlyTotalSalesByID(ctx context.Context, input model.FindYearMonthTotalSalesByID) (*model.APIResponseCashierMonthlyTotalSales, error) {
-	year := input.Year
-	month := input.Month
-	id := input.CashierID
+	return ResolverHandle(r.ResolverHandle, "FindMonthlyTotalSalesByID", ctx, func(ctx context.Context) (*model.APIResponseCashierMonthlyTotalSales, error) {
+		if input.Year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	if year <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidYear
-	}
+		if input.Month <= 0 || input.Month >= 12 {
+			return nil, errors.NewBadRequestError("month is required")
+		}
 
-	if month <= 0 || month >= 12 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidMonth
-	}
+		if input.CashierID <= 0 {
+			return nil, errors.NewBadRequestError("cashier id is required")
+		}
 
-	if id <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidId
-	}
+		reqService := requests.MonthTotalSalesCashier{
+			Year:      int(input.Year),
+			Month:     int(input.Month),
+			CashierID: int(input.CashierID),
+		}
 
-	reqService := requests.MonthTotalSalesCashier{
-		Year:      int(year),
-		Month:     int(month),
-		CashierID: int(id),
-	}
+		result, err := r.CashierGraphql.CashierService.FindMonthlyTotalSalesById(ctx, &reqService)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthlyTotalSalesByID")
+		}
 
-	result, err := r.CashierGraphql.CashierService.FindMonthlyTotalSalesById(&reqService)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		var data []*model.CashierResponseMonthTotalSales
+		for _, item := range result {
+			data = append(data, &model.CashierResponseMonthTotalSales{
+				Year:       item.Year,
+				Month:      item.Month,
+				TotalSales: item.TotalSales,
+			})
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseMonthlyTotalSales("success", "Monthly sales retrieved successfully", result)
+		so := &model.APIResponseCashierMonthlyTotalSales{
+			Status:  "success",
+			Message: "Monthly sales retrieved successfully",
+			Data:    data,
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindYearlyTotalSalesByID is the resolver for the findYearlyTotalSalesById field.
 func (r *queryResolver) FindYearlyTotalSalesByID(ctx context.Context, input model.FindYearTotalSalesByID) (*model.APIResponseCashierYearlyTotalSales, error) {
-	year := input.Year
-	id := input.CashierID
+	return ResolverHandle(r.ResolverHandle, "FindYearlyTotalSalesByID", ctx, func(ctx context.Context) (*model.APIResponseCashierYearlyTotalSales, error) {
+		if input.Year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	if year <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidYear
-	}
+		if input.CashierID <= 0 {
+			return nil, errors.NewBadRequestError("cashier id is required")
+		}
 
-	if id <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidId
-	}
+		reqService := requests.YearTotalSalesCashier{
+			Year:      int(input.Year),
+			CashierID: int(input.CashierID),
+		}
 
-	reqService := requests.YearTotalSalesCashier{
-		Year:      int(year),
-		CashierID: int(id),
-	}
+		result, err := r.CashierGraphql.CashierService.FindYearlyTotalSalesById(ctx, &reqService)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearlyTotalSalesByID")
+		}
 
-	result, err := r.CashierGraphql.CashierService.FindYearlyTotalSalesById(&reqService)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		var data []*model.CashierResponseYearTotalSales
+		for _, item := range result {
+			data = append(data, &model.CashierResponseYearTotalSales{
+				Year:       item.Year,
+				TotalSales: item.TotalSales,
+			})
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseYearlyTotalSales("success", "Yearly sales retrieved successfully", result)
+		so := &model.APIResponseCashierYearlyTotalSales{
+			Status:  "success",
+			Message: "Yearly sales retrieved successfully",
+			Data:    data,
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindMonthlyTotalSalesByMerchant is the resolver for the findMonthlyTotalSalesByMerchant field.
 func (r *queryResolver) FindMonthlyTotalSalesByMerchant(ctx context.Context, input model.FindYearMonthTotalSalesByMerchant) (*model.APIResponseCashierMonthlyTotalSales, error) {
-	year := input.Year
-	month := input.Month
-	merchantId := input.MerchantID
+	return ResolverHandle(r.ResolverHandle, "FindMonthlyTotalSalesByMerchant", ctx, func(ctx context.Context) (*model.APIResponseCashierMonthlyTotalSales, error) {
+		if input.Year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	if year <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidYear
-	}
+		if input.Month <= 0 || input.Month >= 12 {
+			return nil, errors.NewBadRequestError("month is required")
+		}
 
-	if month <= 0 || month >= 12 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidMonth
-	}
+		if input.MerchantID <= 0 {
+			return nil, errors.NewBadRequestError("merchant id is required")
+		}
 
-	if merchantId <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidMerchantId
-	}
+		reqService := requests.MonthTotalSalesMerchant{
+			Year:       int(input.Year),
+			Month:      int(input.Month),
+			MerchantID: int(input.MerchantID),
+		}
 
-	reqService := requests.MonthTotalSalesMerchant{
-		Year:       int(year),
-		Month:      int(month),
-		MerchantID: int(merchantId),
-	}
+		result, err := r.CashierGraphql.CashierService.FindMonthlyTotalSalesByMerchant(ctx, &reqService)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthlyTotalSalesByMerchant")
+		}
 
-	result, err := r.CashierGraphql.CashierService.FindMonthlyTotalSalesByMerchant(&reqService)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		var data []*model.CashierResponseMonthTotalSales
+		for _, item := range result {
+			data = append(data, &model.CashierResponseMonthTotalSales{
+				Year:       item.Year,
+				Month:      item.Month,
+				TotalSales: item.TotalSales,
+			})
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseMonthlyTotalSales("success", "Monthly sales retrieved successfully", result)
+		so := &model.APIResponseCashierMonthlyTotalSales{
+			Status:  "success",
+			Message: "Monthly sales retrieved successfully",
+			Data:    data,
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindYearlyTotalSalesByMerchant is the resolver for the findYearlyTotalSalesByMerchant field.
 func (r *queryResolver) FindYearlyTotalSalesByMerchant(ctx context.Context, input model.FindYearTotalSalesByMerchant) (*model.APIResponseCashierYearlyTotalSales, error) {
-	year := input.Year
-	merchantId := input.MerchantID
+	return ResolverHandle(r.ResolverHandle, "FindYearlyTotalSalesByMerchant", ctx, func(ctx context.Context) (*model.APIResponseCashierYearlyTotalSales, error) {
+		if input.Year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	if year <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidYear
-	}
+		if input.MerchantID <= 0 {
+			return nil, errors.NewBadRequestError("merchant id is required")
+		}
 
-	if merchantId <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidMerchantId
-	}
+		reqService := requests.YearTotalSalesMerchant{
+			Year:       int(input.Year),
+			MerchantID: int(input.MerchantID),
+		}
 
-	reqService := requests.YearTotalSalesMerchant{
-		Year:       int(year),
-		MerchantID: int(merchantId),
-	}
+		result, err := r.CashierGraphql.CashierService.FindYearlyTotalSalesByMerchant(ctx, &reqService)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearlyTotalSalesByMerchant")
+		}
 
-	result, err := r.CashierGraphql.CashierService.FindYearlyTotalSalesByMerchant(&reqService)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		var data []*model.CashierResponseYearTotalSales
+		for _, item := range result {
+			data = append(data, &model.CashierResponseYearTotalSales{
+				Year:       item.Year,
+				TotalSales: item.TotalSales,
+			})
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseYearlyTotalSales("success", "Yearly sales retrieved successfully", result)
+		so := &model.APIResponseCashierYearlyTotalSales{
+			Status:  "success",
+			Message: "Yearly sales retrieved successfully",
+			Data:    data,
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindAllCashier is the resolver for the findAllCashier field.
 func (r *queryResolver) FindAllCashier(ctx context.Context, input *model.FindAllCashierRequest) (*model.APIResponsePaginationCashier, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindAllCashier", ctx, func(ctx context.Context) (*model.APIResponsePaginationCashier, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	req := &requests.FindAllCashiers{
-		Search:   *search,
-		Page:     page,
-		PageSize: pageSize,
-	}
+		req := &requests.FindAllCashiers{
+			Search:   *search,
+			Page:     page,
+			PageSize: pageSize,
+		}
 
-	cashiers, totalRecords, err := r.CashierGraphql.CashierService.FindAll(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		cashiers, totalRecords, err := r.CashierGraphql.CashierService.FindAllCashiers(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindAllCashier")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		var data []*model.CashierResponse
+		for _, c := range cashiers {
+			created := c.CreatedAt.Time.String()
+			updated := c.UpdatedAt.Time.String()
+			data = append(data, &model.CashierResponse{
+				ID:         c.CashierID,
+				MerchantID: c.MerchantID,
+				Name:       c.Name,
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+			})
+		}
 
-	paginationMeta := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponsePaginationCashier("success", "Successfully fetched cashier", cashiers, paginationMeta)
+		so := &model.APIResponsePaginationCashier{
+			Status:     "success",
+			Message:    "Successfully fetched cashier",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindByIDCashier is the resolver for the findByIdCashier field.
 func (r *queryResolver) FindByIDCashier(ctx context.Context, input model.FindByIDCashierRequest) (*model.APIResponseCashier, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "FindByIDCashier", ctx, func(ctx context.Context) (*model.APIResponseCashier, error) {
+		id := int(input.ID)
 
-	if id <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidId
-	}
+		if id <= 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	res, err := r.CashierGraphql.CashierService.FindById(id)
+		res, err := r.CashierGraphql.CashierService.FindById(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByIDCashier")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		created := res.CreatedAt.Time.String()
+		updated := res.UpdatedAt.Time.String()
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseCashier("success", "Successfully fetched categories", res)
+		so := &model.APIResponseCashier{
+			Status:  "success",
+			Message: "Successfully fetched cashier",
+			Data: &model.CashierResponse{
+				ID:         res.CashierID,
+				MerchantID: res.MerchantID,
+				Name:       res.Name,
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+			},
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindMonthSales is the resolver for the findMonthSales field.
 func (r *queryResolver) FindMonthSales(ctx context.Context, input model.FindYearCashier) (*model.APIResponseCashierMonthSales, error) {
-	year := int(input.Year)
+	return ResolverHandle(r.ResolverHandle, "FindMonthSales", ctx, func(ctx context.Context) (*model.APIResponseCashierMonthSales, error) {
+		year := int(input.Year)
 
-	if year <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidYear
-	}
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	methods, err := r.CashierGraphql.CashierService.FindMonthlySales(year)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		methods, err := r.CashierGraphql.CashierService.FindMonthyCashier(ctx, year)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthSales")
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseMonthlySales("success", "Monthly sales retrieved successfully", methods)
+		var data []*model.CashierResponseMonthSales
+		for _, m := range methods {
+			data = append(data, &model.CashierResponseMonthSales{
+				Month:       m.Month,
+				CashierID:   m.CashierID,
+				CashierName: m.CashierName,
+				OrderCount:  int32(m.OrderCount),
+				TotalSales:  int32(m.TotalSales),
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCashierMonthSales{
+			Status:  "success",
+			Message: "Monthly sales retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindYearSales is the resolver for the findYearSales field.
 func (r *queryResolver) FindYearSales(ctx context.Context, input model.FindYearCashier) (*model.APIResponseCashierYearSales, error) {
-	year := int(input.Year)
+	return ResolverHandle(r.ResolverHandle, "FindYearSales", ctx, func(ctx context.Context) (*model.APIResponseCashierYearSales, error) {
+		year := int(input.Year)
 
-	if year <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidYear
-	}
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	methods, err := r.CashierGraphql.CashierService.FindYearlySales(year)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		methods, err := r.CashierGraphql.CashierService.FindYearlyCashier(ctx, year)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearSales")
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseYearlySales("success", "Yearly sales retrieved successfully", methods)
+		var data []*model.CashierResponseYearSales
+		for _, m := range methods {
+			data = append(data, &model.CashierResponseYearSales{
+				Year:        m.Year,
+				CashierID:   m.CashierID,
+				CashierName: m.CashierName,
+				OrderCount:  int32(m.OrderCount),
+				TotalSales:  int32(m.TotalSales),
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCashierYearSales{
+			Status:  "success",
+			Message: "Yearly sales retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindMonthSalesByMerchant is the resolver for the findMonthSalesByMerchant field.
 func (r *queryResolver) FindMonthSalesByMerchant(ctx context.Context, input model.FindYearCashierByMerchant) (*model.APIResponseCashierMonthSales, error) {
-	if input.Year <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidYear
-	}
-	if input.MerchantID <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidMerchantId
-	}
+	return ResolverHandle(r.ResolverHandle, "FindMonthSalesByMerchant", ctx, func(ctx context.Context) (*model.APIResponseCashierMonthSales, error) {
+		if input.Year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
+		if input.MerchantID <= 0 {
+			return nil, errors.NewBadRequestError("merchant id is required")
+		}
 
-	req := &requests.MonthCashierMerchant{
-		Year:       int(input.Year),
-		MerchantID: int(input.MerchantID),
-	}
+		req := &requests.MonthCashierMerchant{
+			Year:       int(input.Year),
+			MerchantID: int(input.MerchantID),
+		}
 
-	methods, err := r.CashierGraphql.CashierService.FindMonthlyCashierByMerchant(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		methods, err := r.CashierGraphql.CashierService.FindMonthlyCashierByMerchant(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthSalesByMerchant")
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseMonthlySales("success", "Merchant monthly revenue retrieved successfully", methods)
+		var data []*model.CashierResponseMonthSales
+		for _, m := range methods {
+			data = append(data, &model.CashierResponseMonthSales{
+				Month:       m.Month,
+				CashierID:   m.CashierID,
+				CashierName: m.CashierName,
+				OrderCount:  int32(m.OrderCount),
+				TotalSales:  int32(m.TotalSales),
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCashierMonthSales{
+			Status:  "success",
+			Message: "Merchant monthly revenue retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindYearSalesByMerchant is the resolver for the findYearSalesByMerchant field.
 func (r *queryResolver) FindYearSalesByMerchant(ctx context.Context, input model.FindYearCashierByMerchant) (*model.APIResponseCashierYearSales, error) {
-	if input.Year <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidYear
-	}
-	if input.MerchantID <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidMerchantId
-	}
+	return ResolverHandle(r.ResolverHandle, "FindYearSalesByMerchant", ctx, func(ctx context.Context) (*model.APIResponseCashierYearSales, error) {
+		if input.Year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
+		if input.MerchantID <= 0 {
+			return nil, errors.NewBadRequestError("merchant id is required")
+		}
 
-	req := &requests.YearCashierMerchant{
-		Year:       int(input.Year),
-		MerchantID: int(input.MerchantID),
-	}
+		req := &requests.YearCashierMerchant{
+			Year:       int(input.Year),
+			MerchantID: int(input.MerchantID),
+		}
 
-	methods, err := r.CashierGraphql.CashierService.FindYearlyCashierByMerchant(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		methods, err := r.CashierGraphql.CashierService.FindYearlyCashierByMerchant(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearSalesByMerchant")
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseYearlySales("success", "Merchant yearly sales retrieved successfully", methods)
+		var data []*model.CashierResponseYearSales
+		for _, m := range methods {
+			data = append(data, &model.CashierResponseYearSales{
+				Year:        m.Year,
+				CashierID:   m.CashierID,
+				CashierName: m.CashierName,
+				OrderCount:  int32(m.OrderCount),
+				TotalSales:  int32(m.TotalSales),
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCashierYearSales{
+			Status:  "success",
+			Message: "Merchant yearly sales retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindMonthSalesByID is the resolver for the findMonthSalesById field.
 func (r *queryResolver) FindMonthSalesByID(ctx context.Context, input model.FindYearCashierByID) (*model.APIResponseCashierMonthSales, error) {
-	if input.Year <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidYear
-	}
-	if input.CashierID <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidId
-	}
+	return ResolverHandle(r.ResolverHandle, "FindMonthSalesByID", ctx, func(ctx context.Context) (*model.APIResponseCashierMonthSales, error) {
+		if input.Year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
+		if input.CashierID <= 0 {
+			return nil, errors.NewBadRequestError("cashier id is required")
+		}
 
-	req := &requests.MonthCashierId{
-		Year:      int(input.Year),
-		CashierID: int(input.CashierID),
-	}
+		req := &requests.MonthCashierId{
+			Year:      int(input.Year),
+			CashierID: int(input.CashierID),
+		}
 
-	methods, err := r.CashierGraphql.CashierService.FindMonthlyCashierById(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		methods, err := r.CashierGraphql.CashierService.FindMonthlyCashierById(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthSalesByID")
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseMonthlySales("success", "Cashier monthly sales retrieved successfully", methods)
+		var data []*model.CashierResponseMonthSales
+		for _, m := range methods {
+			data = append(data, &model.CashierResponseMonthSales{
+				Month:       m.Month,
+				CashierID:   m.CashierID,
+				CashierName: m.CashierName,
+				OrderCount:  int32(m.OrderCount),
+				TotalSales:  int32(m.TotalSales),
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCashierMonthSales{
+			Status:  "success",
+			Message: "Cashier monthly sales retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindYearSalesByID is the resolver for the findYearSalesById field.
 func (r *queryResolver) FindYearSalesByID(ctx context.Context, input model.FindYearCashierByID) (*model.APIResponseCashierYearSales, error) {
-	if input.Year <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidYear
-	}
-	if input.CashierID <= 0 {
-		return nil, cashier_errors.ErrGraphqlFailedInvalidId
-	}
+	return ResolverHandle(r.ResolverHandle, "FindYearSalesByID", ctx, func(ctx context.Context) (*model.APIResponseCashierYearSales, error) {
+		if input.Year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
+		if input.CashierID <= 0 {
+			return nil, errors.NewBadRequestError("cashier id is required")
+		}
 
-	req := &requests.YearCashierId{
-		Year:      int(input.Year),
-		CashierID: int(input.CashierID),
-	}
+		req := &requests.YearCashierId{
+			Year:      int(input.Year),
+			CashierID: int(input.CashierID),
+		}
 
-	methods, err := r.CashierGraphql.CashierService.FindYearlyCashierById(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		methods, err := r.CashierGraphql.CashierService.FindYearlyCashierById(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearSalesByID")
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponseYearlySales("success", "Cashier yearly sales retrieved successfully", methods)
+		var data []*model.CashierResponseYearSales
+		for _, m := range methods {
+			data = append(data, &model.CashierResponseYearSales{
+				Year:        m.Year,
+				CashierID:   m.CashierID,
+				CashierName: m.CashierName,
+				OrderCount:  int32(m.OrderCount),
+				TotalSales:  int32(m.TotalSales),
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseCashierYearSales{
+			Status:  "success",
+			Message: "Cashier yearly sales retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindByActiveCashier is the resolver for the findByActiveCashier field.
 func (r *queryResolver) FindByActiveCashier(ctx context.Context, input *model.FindAllCashierRequest) (*model.APIResponsePaginationCashierDeleteAt, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindByActiveCashier", ctx, func(ctx context.Context) (*model.APIResponsePaginationCashierDeleteAt, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	req := &requests.FindAllCashiers{
-		Search:   *search,
-		Page:     page,
-		PageSize: pageSize,
-	}
+		req := &requests.FindAllCashiers{
+			Search:   *search,
+			Page:     page,
+			PageSize: pageSize,
+		}
 
-	cashiers, totalRecords, err := r.CashierGraphql.CashierService.FindByActive(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		cashiers, totalRecords, err := r.CashierGraphql.CashierService.FindByActive(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByActiveCashier")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	paginationMeta := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+		var data []*model.CashierResponseDeleteAt
+		for _, c := range cashiers {
+			created := c.CreatedAt.Time.String()
+			updated := c.UpdatedAt.Time.String()
+			deleted := ""
+			if c.DeletedAt.Valid {
+				deleted = c.DeletedAt.Time.String()
+			}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponsePaginationCashierDeleteAt("success", "Successfully fetched cashier", cashiers, paginationMeta)
+			data = append(data, &model.CashierResponseDeleteAt{
+				ID:         c.CashierID,
+				MerchantID: c.MerchantID,
+				Name:       c.Name,
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+				DeletedAt:  &deleted,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponsePaginationCashierDeleteAt{
+			Status:     "success",
+			Message:    "Successfully fetched cashier",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
+
+		return so, nil
+	})
 }
 
 // FindByTrashedCashier is the resolver for the findByTrashedCashier field.
 func (r *queryResolver) FindByTrashedCashier(ctx context.Context, input *model.FindAllCashierRequest) (*model.APIResponsePaginationCashierDeleteAt, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindByTrashedCashier", ctx, func(ctx context.Context) (*model.APIResponsePaginationCashierDeleteAt, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	req := &requests.FindAllCashiers{
-		Search:   *search,
-		Page:     page,
-		PageSize: pageSize,
-	}
+		req := &requests.FindAllCashiers{
+			Search:   *search,
+			Page:     page,
+			PageSize: pageSize,
+		}
 
-	cashiers, totalRecords, err := r.CashierGraphql.CashierService.FindByTrashed(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		cashiers, totalRecords, err := r.CashierGraphql.CashierService.FindByTrashed(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByTrashedCashier")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		var data []*model.CashierResponseDeleteAt
+		for _, c := range cashiers {
+			created := c.CreatedAt.Time.String()
+			updated := c.UpdatedAt.Time.String()
+			deleted := c.DeletedAt.Time.String()
 
-	paginationMeta := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+			data = append(data, &model.CashierResponseDeleteAt{
+				ID:         c.CashierID,
+				MerchantID: c.MerchantID,
+				Name:       c.Name,
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+				DeletedAt:  &deleted,
+			})
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponsePaginationCashierDeleteAt("success", "Successfully fetched cashier", cashiers, paginationMeta)
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	return so, nil
+		so := &model.APIResponsePaginationCashierDeleteAt{
+			Status:     "success",
+			Message:    "Successfully fetched cashier",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
+
+		return so, nil
+	})
 }
 
 // FindByMerchantCashier is the resolver for the findByMerchantCashier field.
 func (r *queryResolver) FindByMerchantCashier(ctx context.Context, input *model.FindByMerchantCashierRequest) (*model.APIResponsePaginationCashier, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
-	merchantId := int(input.MerchantID)
+	return ResolverHandle(r.ResolverHandle, "FindByMerchantCashier", ctx, func(ctx context.Context) (*model.APIResponsePaginationCashier, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
+		merchantId := int(input.MerchantID)
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	req := &requests.FindAllCashierMerchant{
-		Search:     *search,
-		Page:       page,
-		MerchantID: merchantId,
-		PageSize:   pageSize,
-	}
+		req := &requests.FindAllCashierMerchant{
+			Search:     *search,
+			Page:       page,
+			MerchantID: merchantId,
+			PageSize:   pageSize,
+		}
 
-	cashiers, totalRecords, err := r.CashierGraphql.CashierService.FindByMerchant(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		cashiers, totalRecords, err := r.CashierGraphql.CashierService.FindByMerchant(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByMerchantCashier")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		var data []*model.CashierResponse
+		for _, c := range cashiers {
+			created := c.CreatedAt.Time.String()
+			updated := c.UpdatedAt.Time.String()
+			data = append(data, &model.CashierResponse{
+				ID:         c.CashierID,
+				MerchantID: c.MerchantID,
+				Name:       c.Name,
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+			})
+		}
 
-	paginationMeta := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	so := r.CashierGraphql.Mapping.ToGraphqlResponsePaginationCashier("success", "Successfully fetched cashier", cashiers, paginationMeta)
+		so := &model.APIResponsePaginationCashier{
+			Status:     "success",
+			Message:    "Successfully fetched cashier",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
 
-	return so, nil
+		return so, nil
+	})
 }

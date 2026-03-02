@@ -9,540 +9,886 @@ import (
 	"math"
 
 	"github.com/MamangRust/pointofsalegraphql/internal/domain/requests"
-	"github.com/MamangRust/pointofsalegraphql/internal/domain/response"
 	"github.com/MamangRust/pointofsalegraphql/internal/graph/model"
-	"github.com/MamangRust/pointofsalegraphql/pkg/errors/order_errors"
+	"github.com/MamangRust/pointofsalegraphql/pkg/errors"
 )
 
 // CreateOrder is the resolver for the createOrder field.
 func (r *mutationResolver) CreateOrder(ctx context.Context, input model.CreateOrderInput) (*model.APIResponseOrder, error) {
-	req := &requests.CreateOrderRequest{
-		MerchantID: int(input.MerchantID),
-		CashierID:  int(input.CashierID),
-	}
+	return ResolverHandle(r.ResolverHandle, "CreateOrder", ctx, func(ctx context.Context) (*model.APIResponseOrder, error) {
+		req := &requests.CreateOrderRequest{
+			MerchantID: int(input.MerchantID),
+			CashierID:  int(input.CashierID),
+		}
 
-	for _, item := range input.Items {
-		req.Items = append(req.Items, requests.CreateOrderItemRequest{
-			ProductID: int(item.ProductID),
-			Quantity:  int(item.Quantity),
-		})
-	}
+		for _, item := range input.Items {
+			req.Items = append(req.Items, requests.CreateOrderItemRequest{
+				ProductID: int(item.ProductID),
+				Quantity:  int(item.Quantity),
+			})
+		}
 
-	if err := req.Validate(); err != nil {
-		return nil, order_errors.ErrGraphqlValidateCreateOrder
-	}
+		if err := req.Validate(); err != nil {
+			validations := r.parseValidationErrors(err)
+			return nil, errors.NewValidationError(validations)
+		}
 
-	order, err := r.OrderGraphql.OrderService.CreateOrder(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		order, err := r.OrderGraphql.OrderService.CreateOrder(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "CreateOrder")
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseOrder("success", "Successfully created order", order)
+		created := order.CreatedAt.Time.String()
+		updated := order.UpdatedAt.Time.String()
 
-	return so, nil
+		so := &model.APIResponseOrder{
+			Status:  "success",
+			Message: "Successfully created order",
+			Data: &model.OrderResponse{
+				ID:         order.OrderID,
+				MerchantID: order.MerchantID,
+				CashierID:  order.CashierID,
+				TotalPrice: int32(order.TotalPrice),
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+			},
+		}
+
+		return so, nil
+	})
 }
 
 // UpdateOrder is the resolver for the updateOrder field.
 func (r *mutationResolver) UpdateOrder(ctx context.Context, input model.UpdateOrderInput) (*model.APIResponseOrder, error) {
-	id := int(input.OrderID)
-	if id == 0 {
-		return nil, order_errors.ErrGraphqlFailedInvalidId
-	}
+	return ResolverHandle(r.ResolverHandle, "UpdateOrder", ctx, func(ctx context.Context) (*model.APIResponseOrder, error) {
+		id := int(input.OrderID)
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	req := &requests.UpdateOrderRequest{
-		OrderID: &id,
-	}
+		req := &requests.UpdateOrderRequest{
+			OrderID: &id,
+		}
 
-	for _, item := range input.Items {
-		req.Items = append(req.Items, requests.UpdateOrderItemRequest{
-			OrderItemID: int(item.OrderItemID),
-			ProductID:   int(item.ProductID),
-			Quantity:    int(item.Quantity),
-		})
-	}
+		for _, item := range input.Items {
+			req.Items = append(req.Items, requests.UpdateOrderItemRequest{
+				OrderItemID: int(item.OrderItemID),
+				ProductID:   int(item.ProductID),
+				Quantity:    int(item.Quantity),
+			})
+		}
 
-	if err := req.Validate(); err != nil {
-		return nil, order_errors.ErrGraphqlValidateUpdateOrder
-	}
+		if err := req.Validate(); err != nil {
+			validations := r.parseValidationErrors(err)
+			return nil, errors.NewValidationError(validations)
+		}
 
-	order, err := r.OrderGraphql.OrderService.UpdateOrder(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		order, err := r.OrderGraphql.OrderService.UpdateOrder(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "UpdateOrder")
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseOrder("success", "Successfully updated order", order)
+		created := order.CreatedAt.Time.String()
+		updated := order.UpdatedAt.Time.String()
 
-	return so, nil
+		so := &model.APIResponseOrder{
+			Status:  "success",
+			Message: "Successfully updated order",
+			Data: &model.OrderResponse{
+				ID:         order.OrderID,
+				MerchantID: order.MerchantID,
+				CashierID:  order.CashierID,
+				TotalPrice: int32(order.TotalPrice),
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+			},
+		}
+
+		return so, nil
+	})
 }
 
 // TrashedOrder is the resolver for the trashedOrder field.
 func (r *mutationResolver) TrashedOrder(ctx context.Context, input model.FindByIDOrderInput) (*model.APIResponseOrderDeleteAt, error) {
-	id := int(input.ID)
-	if id == 0 {
-		return nil, order_errors.ErrGraphqlFailedInvalidId
-	}
+	return ResolverHandle(r.ResolverHandle, "TrashedOrder", ctx, func(ctx context.Context) (*model.APIResponseOrderDeleteAt, error) {
+		id := int(input.ID)
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	order, err := r.OrderGraphql.OrderService.TrashedOrder(id)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		order, err := r.OrderGraphql.OrderService.TrashedOrder(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "TrashedOrder")
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseOrderDeleteAt("success", "Successfully trashed order", order)
+		created := order.CreatedAt.Time.String()
+		updated := order.UpdatedAt.Time.String()
+		deleted := order.DeletedAt.Time.String()
 
-	return so, nil
+		so := &model.APIResponseOrderDeleteAt{
+			Status:  "success",
+			Message: "Successfully trashed order",
+			Data: &model.OrderResponseDeleteAt{
+				ID:         order.OrderID,
+				MerchantID: order.MerchantID,
+				CashierID:  order.CashierID,
+				TotalPrice: int32(order.TotalPrice),
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+				DeletedAt:  &deleted,
+			},
+		}
+
+		return so, nil
+	})
 }
 
 // RestoreOrder is the resolver for the restoreOrder field.
 func (r *mutationResolver) RestoreOrder(ctx context.Context, input model.FindByIDOrderInput) (*model.APIResponseOrderDeleteAt, error) {
-	id := int(input.ID)
-	if id == 0 {
-		return nil, order_errors.ErrGraphqlFailedInvalidId
-	}
+	return ResolverHandle(r.ResolverHandle, "RestoreOrder", ctx, func(ctx context.Context) (*model.APIResponseOrderDeleteAt, error) {
+		id := int(input.ID)
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	order, err := r.OrderGraphql.OrderService.RestoreOrder(id)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		order, err := r.OrderGraphql.OrderService.RestoreOrder(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "RestoreOrder")
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseOrderDeleteAt("success", "Successfully restored order", order)
+		created := order.CreatedAt.Time.String()
+		updated := order.UpdatedAt.Time.String()
+		deleted := order.DeletedAt.Time.String()
 
-	return so, nil
+		so := &model.APIResponseOrderDeleteAt{
+			Status:  "success",
+			Message: "Successfully restored order",
+			Data: &model.OrderResponseDeleteAt{
+				ID:         order.OrderID,
+				MerchantID: order.MerchantID,
+				CashierID:  order.CashierID,
+				TotalPrice: int32(order.TotalPrice),
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+				DeletedAt:  &deleted,
+			},
+		}
+
+		return so, nil
+	})
 }
 
 // DeleteOrderPermanent is the resolver for the deleteOrderPermanent field.
 func (r *mutationResolver) DeleteOrderPermanent(ctx context.Context, input model.FindByIDOrderInput) (*model.APIResponseOrderDelete, error) {
-	id := int(input.ID)
-	if id == 0 {
-		return nil, order_errors.ErrGraphqlFailedInvalidId
-	}
+	return ResolverHandle(r.ResolverHandle, "DeleteOrderPermanent", ctx, func(ctx context.Context) (*model.APIResponseOrderDelete, error) {
+		id := int(input.ID)
+		if id == 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	if _, err := r.OrderGraphql.OrderService.DeleteOrderPermanent(id); err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		if _, err := r.OrderGraphql.OrderService.DeleteOrderPermanent(ctx, id); err != nil {
+			return nil, r.handleGraphQLError(err, "DeleteOrderPermanent")
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseOrderDelete("success", "Successfully deleted order permanently")
+		so := &model.APIResponseOrderDelete{
+			Status:  "success",
+			Message: "Successfully deleted order permanently",
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // RestoreAllOrder is the resolver for the restoreAllOrder field.
 func (r *mutationResolver) RestoreAllOrder(ctx context.Context) (*model.APIResponseOrderAll, error) {
-	if _, err := r.OrderGraphql.OrderService.RestoreAllOrder(); err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+	return ResolverHandle(r.ResolverHandle, "RestoreAllOrder", ctx, func(ctx context.Context) (*model.APIResponseOrderAll, error) {
+		if _, err := r.OrderGraphql.OrderService.RestoreAllOrder(ctx); err != nil {
+			return nil, r.handleGraphQLError(err, "RestoreAllOrder")
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseOrderAll("success", "Successfully restore all order")
+		so := &model.APIResponseOrderAll{
+			Status:  "success",
+			Message: "Successfully restored all order",
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // DeleteAllOrderPermanent is the resolver for the deleteAllOrderPermanent field.
 func (r *mutationResolver) DeleteAllOrderPermanent(ctx context.Context) (*model.APIResponseOrderAll, error) {
-	if _, err := r.OrderGraphql.OrderService.RestoreAllOrder(); err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+	return ResolverHandle(r.ResolverHandle, "DeleteAllOrderPermanent", ctx, func(ctx context.Context) (*model.APIResponseOrderAll, error) {
+		if _, err := r.OrderGraphql.OrderService.DeleteAllOrderPermanent(ctx); err != nil {
+			return nil, r.handleGraphQLError(err, "DeleteAllOrderPermanent")
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseOrderAll("success", "Successfully delete all order")
+		so := &model.APIResponseOrderAll{
+			Status:  "success",
+			Message: "Successfully deleted all order",
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindMonthlyTotalRevenue is the resolver for the findMonthlyTotalRevenue field.
 func (r *queryResolver) FindMonthlyTotalRevenue(ctx context.Context, input model.FindYearMonthTotalRevenueInput) (*model.APIResponseOrderMonthlyTotalRevenue, error) {
-	req := &requests.MonthTotalRevenue{
-		Year:  int(input.Year),
-		Month: int(input.Month),
-	}
+	return ResolverHandle(r.ResolverHandle, "FindMonthlyTotalRevenue", ctx, func(ctx context.Context) (*model.APIResponseOrderMonthlyTotalRevenue, error) {
+		req := &requests.MonthTotalRevenue{
+			Year:  int(input.Year),
+			Month: int(input.Month),
+		}
 
-	if req.Year <= 0 {
-		return nil, order_errors.ErrGraphqlInvalidYear
-	}
-	if req.Month <= 0 || req.Month > 12 {
-		return nil, order_errors.ErrGraphqlInvalidMonth
-	}
+		if req.Year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
+		if req.Month <= 0 || req.Month > 12 {
+			return nil, errors.NewBadRequestError("month is required")
+		}
 
-	methods, err := r.OrderGraphql.OrderService.FindMonthlyTotalRevenue(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		methods, err := r.OrderGraphql.OrderService.FindMonthlyTotalRevenue(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthlyTotalRevenue")
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseMonthlyTotalRevenue("success", "Monthly sales retrieved successfully", methods)
+		var data []*model.OrderMonthlyTotalRevenue
+		for _, item := range methods {
+			data = append(data, &model.OrderMonthlyTotalRevenue{
+				Month:        &item.Month,
+				TotalRevenue: &item.TotalRevenue,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseOrderMonthlyTotalRevenue{
+			Status:  "success",
+			Message: "Monthly sales retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindYearlyTotalRevenue is the resolver for the findYearlyTotalRevenue field.
 func (r *queryResolver) FindYearlyTotalRevenue(ctx context.Context, input model.FindYearTotalRevenueInput) (*model.APIResponseOrderYearlyTotalRevenue, error) {
-	year := int(input.Year)
-	if year <= 0 {
-		return nil, order_errors.ErrGraphqlInvalidYear
-	}
+	return ResolverHandle(r.ResolverHandle, "FindYearlyTotalRevenue", ctx, func(ctx context.Context) (*model.APIResponseOrderYearlyTotalRevenue, error) {
+		year := int(input.Year)
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	methods, err := r.OrderGraphql.OrderService.FindYearlyTotalRevenue(year)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		methods, err := r.OrderGraphql.OrderService.FindYearlyTotalRevenue(ctx, year)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearlyTotalRevenue")
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseYearlyTotalRevenue("success", "Yearly payment methods retrieved successfully", methods)
+		var data []*model.OrderYearlyTotalRevenue
+		for _, item := range methods {
+			data = append(data, &model.OrderYearlyTotalRevenue{
+				Year:         &item.Year,
+				TotalRevenue: &item.TotalRevenue,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseOrderYearlyTotalRevenue{
+			Status:  "success",
+			Message: "Yearly payment methods retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindMonthlyTotalRevenueByID is the resolver for the findMonthlyTotalRevenueById field.
 func (r *queryResolver) FindMonthlyTotalRevenueByID(ctx context.Context, input model.FindYearMonthTotalRevenueByIDInput) (*model.APIResponseOrderMonthlyTotalRevenue, error) {
-	req := &requests.MonthTotalRevenueOrder{
-		OrderID: int(input.OrderID),
-		Month:   int(input.Month),
-		Year:    int(input.Year),
-	}
+	return ResolverHandle(r.ResolverHandle, "FindMonthlyTotalRevenueByID", ctx, func(ctx context.Context) (*model.APIResponseOrderMonthlyTotalRevenue, error) {
+		req := &requests.MonthTotalRevenueOrder{
+			OrderID: int(input.OrderID),
+			Month:   int(input.Month),
+			Year:    int(input.Year),
+		}
 
-	if req.Year <= 0 {
-		return nil, order_errors.ErrGraphqlInvalidYear
-	}
-	if req.Month <= 0 || req.Month > 12 {
-		return nil, order_errors.ErrGraphqlInvalidMonth
-	}
-	if req.OrderID <= 0 {
-		return nil, order_errors.ErrGraphqlFailedInvalidId
-	}
+		if req.Year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
+		if req.Month <= 0 || req.Month > 12 {
+			return nil, errors.NewBadRequestError("month is required")
+		}
+		if req.OrderID <= 0 {
+			return nil, errors.NewBadRequestError("order id is required")
+		}
 
-	methods, err := r.OrderGraphql.OrderService.FindMonthlyTotalRevenueById(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		methods, err := r.OrderGraphql.OrderService.FindMonthlyTotalRevenueById(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthlyTotalRevenueByID")
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseMonthlyTotalRevenue("success", "Monthly sales retrieved successfully", methods)
+		var data []*model.OrderMonthlyTotalRevenue
+		for _, item := range methods {
+			data = append(data, &model.OrderMonthlyTotalRevenue{
+				Month:        &item.Month,
+				TotalRevenue: &item.TotalRevenue,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseOrderMonthlyTotalRevenue{
+			Status:  "success",
+			Message: "Monthly sales retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindYearlyTotalRevenueByID is the resolver for the findYearlyTotalRevenueById field.
 func (r *queryResolver) FindYearlyTotalRevenueByID(ctx context.Context, input model.FindYearTotalRevenueByIDInput) (*model.APIResponseOrderYearlyTotalRevenue, error) {
-	req := &requests.YearTotalRevenueOrder{
-		OrderID: int(input.OrderID),
-		Year:    int(input.Year),
-	}
+	return ResolverHandle(r.ResolverHandle, "FindYearlyTotalRevenueByID", ctx, func(ctx context.Context) (*model.APIResponseOrderYearlyTotalRevenue, error) {
+		req := &requests.YearTotalRevenueOrder{
+			OrderID: int(input.OrderID),
+			Year:    int(input.Year),
+		}
 
-	if req.Year <= 0 {
-		return nil, order_errors.ErrGraphqlInvalidYear
-	}
-	if req.OrderID <= 0 {
-		return nil, order_errors.ErrGraphqlFailedInvalidId
-	}
+		if req.Year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
+		if req.OrderID <= 0 {
+			return nil, errors.NewBadRequestError("order id is required")
+		}
 
-	methods, err := r.OrderGraphql.OrderService.FindYearlyTotalRevenueById(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		methods, err := r.OrderGraphql.OrderService.FindYearlyTotalRevenueById(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearlyTotalRevenueByID")
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseYearlyTotalRevenue("success", "Yearly total revenue retrieved successfully", methods)
+		var data []*model.OrderYearlyTotalRevenue
+		for _, item := range methods {
+			data = append(data, &model.OrderYearlyTotalRevenue{
+				Year:         &item.Year,
+				TotalRevenue: &item.TotalRevenue,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseOrderYearlyTotalRevenue{
+			Status:  "success",
+			Message: "Yearly total revenue retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindMonthlyTotalRevenueByMerchant is the resolver for the findMonthlyTotalRevenueByMerchant field.
 func (r *queryResolver) FindMonthlyTotalRevenueByMerchant(ctx context.Context, input model.FindYearMonthTotalRevenueByMerchantInput) (*model.APIResponseOrderMonthlyTotalRevenue, error) {
-	req := &requests.MonthTotalRevenueMerchant{
-		Year:       int(input.Year),
-		Month:      int(input.Month),
-		MerchantID: int(input.MerchantID),
-	}
+	return ResolverHandle(r.ResolverHandle, "FindMonthlyTotalRevenueByMerchant", ctx, func(ctx context.Context) (*model.APIResponseOrderMonthlyTotalRevenue, error) {
+		req := &requests.MonthTotalRevenueMerchant{
+			Year:       int(input.Year),
+			Month:      int(input.Month),
+			MerchantID: int(input.MerchantID),
+		}
 
-	if req.Year <= 0 {
-		return nil, order_errors.ErrGraphqlInvalidYear
-	}
-	if req.Month <= 0 || req.Month > 12 {
-		return nil, order_errors.ErrGraphqlInvalidMonth
-	}
-	if req.MerchantID <= 0 {
-		return nil, order_errors.ErrGraphqlFailedInvalidId
-	}
+		if req.Year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
+		if req.Month <= 0 || req.Month > 12 {
+			return nil, errors.NewBadRequestError("month is required")
+		}
+		if req.MerchantID <= 0 {
+			return nil, errors.NewBadRequestError("merchant id is required")
+		}
 
-	methods, err := r.OrderGraphql.OrderService.FindMonthlyTotalRevenueByMerchant(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		methods, err := r.OrderGraphql.OrderService.FindMonthlyTotalRevenueByMerchant(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthlyTotalRevenueByMerchant")
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseMonthlyTotalRevenue("success", "Monthly sales retrieved successfully", methods)
+		var data []*model.OrderMonthlyTotalRevenue
+		for _, item := range methods {
+			data = append(data, &model.OrderMonthlyTotalRevenue{
+				Month:        &item.Month,
+				TotalRevenue: &item.TotalRevenue,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseOrderMonthlyTotalRevenue{
+			Status:  "success",
+			Message: "Monthly sales retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindYearlyTotalRevenueByMerchant is the resolver for the findYearlyTotalRevenueByMerchant field.
 func (r *queryResolver) FindYearlyTotalRevenueByMerchant(ctx context.Context, input model.FindYearTotalRevenueByMerchantInput) (*model.APIResponseOrderYearlyTotalRevenue, error) {
-	req := &requests.YearTotalRevenueMerchant{
-		Year:       int(input.Year),
-		MerchantID: int(input.MerchantID),
-	}
+	return ResolverHandle(r.ResolverHandle, "FindYearlyTotalRevenueByMerchant", ctx, func(ctx context.Context) (*model.APIResponseOrderYearlyTotalRevenue, error) {
+		req := &requests.YearTotalRevenueMerchant{
+			Year:       int(input.Year),
+			MerchantID: int(input.MerchantID),
+		}
 
-	if req.Year <= 0 {
-		return nil, order_errors.ErrGraphqlInvalidYear
-	}
-	if req.MerchantID <= 0 {
-		return nil, order_errors.ErrGraphqlFailedInvalidId
-	}
+		if req.Year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
+		if req.MerchantID <= 0 {
+			return nil, errors.NewBadRequestError("merchant id is required")
+		}
 
-	methods, err := r.OrderGraphql.OrderService.FindYearlyTotalRevenueByMerchant(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		methods, err := r.OrderGraphql.OrderService.FindYearlyTotalRevenueByMerchant(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearlyTotalRevenueByMerchant")
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseYearlyTotalRevenue("success", "Yearly total revenue retrieved successfully", methods)
+		var data []*model.OrderYearlyTotalRevenue
+		for _, item := range methods {
+			data = append(data, &model.OrderYearlyTotalRevenue{
+				Year:         &item.Year,
+				TotalRevenue: &item.TotalRevenue,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponseOrderYearlyTotalRevenue{
+			Status:  "success",
+			Message: "Yearly total revenue retrieved successfully",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindAllOrder is the resolver for the findAllOrder field.
 func (r *queryResolver) FindAllOrder(ctx context.Context, input model.FindAllOrderInput) (*model.APIResponsePaginationOrder, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindAllOrder", ctx, func(ctx context.Context) (*model.APIResponsePaginationOrder, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	reqService := requests.FindAllOrders{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
+		reqService := requests.FindAllOrders{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
 
-	orders, totalRecords, err := r.OrderGraphql.OrderService.FindAll(&reqService)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		orders, totalRecords, err := r.OrderGraphql.OrderService.FindAllOrders(ctx, &reqService)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindAllOrder")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		var data []*model.OrderResponse
+		for _, order := range orders {
+			created := order.CreatedAt.Time.String()
+			updated := order.UpdatedAt.Time.String()
 
-	pagination := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+			data = append(data, &model.OrderResponse{
+				ID:         order.OrderID,
+				MerchantID: order.MerchantID,
+				CashierID:  order.CashierID,
+				TotalPrice: int32(order.TotalPrice),
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+			})
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponsePaginationOrder("success", "Successfully fetched order", orders, pagination)
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	return so, nil
+		so := &model.APIResponsePaginationOrder{
+			Status:     "success",
+			Message:    "Successfully fetched order",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
+
+		return so, nil
+	})
 }
 
 // FindByMerchantOrder is the resolver for the findByMerchantOrder field.
 func (r *queryResolver) FindByMerchantOrder(ctx context.Context, input model.FindAllOrderMerchantInput) (*model.APIResponsePaginationOrder, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
-	merchantId := input.MerchantID
+	return ResolverHandle(r.ResolverHandle, "FindByMerchantOrder", ctx, func(ctx context.Context) (*model.APIResponsePaginationOrder, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
+		merchantId := int(input.MerchantID)
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	reqService := requests.FindAllOrderMerchant{
-		Page:       page,
-		PageSize:   pageSize,
-		Search:     *search,
-		MerchantID: int(merchantId),
-	}
+		reqService := requests.FindAllOrderMerchant{
+			Page:       page,
+			PageSize:   pageSize,
+			Search:     *search,
+			MerchantID: merchantId,
+		}
 
-	orders, totalRecords, err := r.OrderGraphql.OrderService.FindByMerchant(&reqService)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		orders, totalRecords, err := r.OrderGraphql.OrderService.FindByMerchant(ctx, &reqService)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByMerchantOrder")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		var data []*model.OrderResponse
+		for _, order := range orders {
+			created := order.CreatedAt.Time.String()
+			updated := order.UpdatedAt.Time.String()
 
-	pagination := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+			data = append(data, &model.OrderResponse{
+				ID:         order.OrderID,
+				MerchantID: order.MerchantID,
+				CashierID:  order.CashierID,
+				TotalPrice: int32(order.TotalPrice),
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+			})
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponsePaginationOrder("success", "Successfully fetched order", orders, pagination)
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	return so, nil
+		so := &model.APIResponsePaginationOrder{
+			Status:     "success",
+			Message:    "Successfully fetched order",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
+
+		return so, nil
+	})
 }
 
 // FindByIDOrder is the resolver for the findByIdOrder field.
 func (r *queryResolver) FindByIDOrder(ctx context.Context, input model.FindByIDOrderInput) (*model.APIResponseOrder, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "FindByIDOrder", ctx, func(ctx context.Context) (*model.APIResponseOrder, error) {
+		id := int(input.ID)
 
-	if id <= 0 {
-		return nil, order_errors.ErrGraphqlFailedInvalidId
-	}
+		if id <= 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	res, err := r.OrderGraphql.OrderService.FindById(id)
+		res, err := r.OrderGraphql.OrderService.FindById(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByIDOrder")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		created := res.CreatedAt.Time.String()
+		updated := res.UpdatedAt.Time.String()
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseOrder("success", "Successfully fetched order", res)
+		so := &model.APIResponseOrder{
+			Status:  "success",
+			Message: "Successfully fetched order",
+			Data: &model.OrderResponse{
+				ID:         res.OrderID,
+				MerchantID: res.MerchantID,
+				CashierID:  res.CashierID,
+				TotalPrice: int32(res.TotalPrice),
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+			},
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindByActiveOrder is the resolver for the findByActiveOrder field.
 func (r *queryResolver) FindByActiveOrder(ctx context.Context, input model.FindAllOrderInput) (*model.APIResponsePaginationOrderDeleteAt, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindByActiveOrder", ctx, func(ctx context.Context) (*model.APIResponsePaginationOrderDeleteAt, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	reqService := requests.FindAllOrders{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
+		reqService := requests.FindAllOrders{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
 
-	orders, totalRecords, err := r.OrderGraphql.OrderService.FindByActive(&reqService)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		orders, totalRecords, err := r.OrderGraphql.OrderService.FindByActive(ctx, &reqService)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByActiveOrder")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		var data []*model.OrderResponseDeleteAt
+		for _, order := range orders {
+			created := order.CreatedAt.Time.String()
+			updated := order.UpdatedAt.Time.String()
+			deleted := ""
+			if order.DeletedAt.Valid {
+				deleted = order.DeletedAt.Time.String()
+			}
 
-	pagination := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+			data = append(data, &model.OrderResponseDeleteAt{
+				ID:         order.OrderID,
+				MerchantID: order.MerchantID,
+				CashierID:  order.CashierID,
+				TotalPrice: int32(order.TotalPrice),
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+				DeletedAt:  &deleted,
+			})
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponsePaginationOrderDeleteAt("success", "Successfully fetched active order", orders, pagination)
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	return so, nil
+		so := &model.APIResponsePaginationOrderDeleteAt{
+			Status:     "success",
+			Message:    "Successfully fetched active order",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
+
+		return so, nil
+	})
 }
 
 // FindByTrashedOrder is the resolver for the findByTrashedOrder field.
 func (r *queryResolver) FindByTrashedOrder(ctx context.Context, input model.FindAllOrderInput) (*model.APIResponsePaginationOrderDeleteAt, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindByTrashedOrder", ctx, func(ctx context.Context) (*model.APIResponsePaginationOrderDeleteAt, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	reqService := requests.FindAllOrders{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
+		reqService := requests.FindAllOrders{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
 
-	orders, totalRecords, err := r.OrderGraphql.OrderService.FindByTrashed(&reqService)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		orders, totalRecords, err := r.OrderGraphql.OrderService.FindByTrashed(ctx, &reqService)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByTrashedOrder")
+		}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		var data []*model.OrderResponseDeleteAt
+		for _, order := range orders {
+			created := order.CreatedAt.Time.String()
+			updated := order.UpdatedAt.Time.String()
+			deleted := order.DeletedAt.Time.String()
 
-	pagination := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+			data = append(data, &model.OrderResponseDeleteAt{
+				ID:         order.OrderID,
+				MerchantID: order.MerchantID,
+				CashierID:  order.CashierID,
+				TotalPrice: int32(order.TotalPrice),
+				CreatedAt:  &created,
+				UpdatedAt:  &updated,
+				DeletedAt:  &deleted,
+			})
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponsePaginationOrderDeleteAt("success", "Successfully fetched trashed order", orders, pagination)
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	return so, nil
+		so := &model.APIResponsePaginationOrderDeleteAt{
+			Status:     "success",
+			Message:    "Successfully fetched trashed order",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
+
+		return so, nil
+	})
 }
 
 // FindMonthlyRevenue is the resolver for the findMonthlyRevenue field.
 func (r *queryResolver) FindMonthlyRevenue(ctx context.Context, input model.FindYearOrderInput) (*model.APIResponseOrderMonthly, error) {
-	year := int(input.Year)
-	if year <= 0 {
-		return nil, order_errors.ErrGraphqlInvalidYear
-	}
+	return ResolverHandle(r.ResolverHandle, "FindMonthlyRevenue", ctx, func(ctx context.Context) (*model.APIResponseOrderMonthly, error) {
+		year := int(input.Year)
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	res, err := r.OrderGraphql.OrderService.FindMonthlyOrder(year)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		res, err := r.OrderGraphql.OrderService.FindMonthlyOrder(ctx, year)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthlyRevenue")
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseMonthlyRevenue("success", "Monthly revenue data retrieved", res)
+		var data []*model.OrderMonthlyResponse
+		for _, item := range res {
+			orderCount := int32(item.OrderCount)
+			totalRevenue := int32(item.TotalRevenue)
 
-	return so, nil
+			data = append(data, &model.OrderMonthlyResponse{
+				Month:        &item.Month,
+				OrderCount:   &orderCount,
+				TotalRevenue: &totalRevenue,
+			})
+		}
+
+		so := &model.APIResponseOrderMonthly{
+			Status:  "success",
+			Message: "Monthly revenue data retrieved",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindYearlyRevenue is the resolver for the findYearlyRevenue field.
 func (r *queryResolver) FindYearlyRevenue(ctx context.Context, input model.FindYearOrderInput) (*model.APIResponseOrderYearly, error) {
-	year := int(input.Year)
-	if year <= 0 {
-		return nil, order_errors.ErrGraphqlInvalidYear
-	}
+	return ResolverHandle(r.ResolverHandle, "FindYearlyRevenue", ctx, func(ctx context.Context) (*model.APIResponseOrderYearly, error) {
+		year := int(input.Year)
+		if year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
 
-	res, err := r.OrderGraphql.OrderService.FindYearlyOrder(year)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseYearlyRevenue("success", "Yearly revenue data retrieved", res)
+		res, err := r.OrderGraphql.OrderService.FindYearlyOrder(ctx, year)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearlyRevenue")
+		}
 
-	return so, nil
+		var data []*model.OrderYearlyResponse
+		for _, item := range res {
+			orderCount := int32(item.OrderCount)
+			totalRevenue := int32(item.TotalRevenue)
+
+			data = append(data, &model.OrderYearlyResponse{
+				Year:         &item.Year,
+				OrderCount:   &orderCount,
+				TotalRevenue: &totalRevenue,
+			})
+		}
+
+		so := &model.APIResponseOrderYearly{
+			Status:  "success",
+			Message: "Yearly revenue data retrieved",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindMonthlyRevenueByMerchant is the resolver for the findMonthlyRevenueByMerchant field.
 func (r *queryResolver) FindMonthlyRevenueByMerchant(ctx context.Context, input model.FindYearOrderByMerchantInput) (*model.APIResponseOrderMonthly, error) {
-	req := &requests.MonthOrderMerchant{
-		Year:       int(input.Year),
-		MerchantID: int(input.MerchantID),
-	}
+	return ResolverHandle(r.ResolverHandle, "FindMonthlyRevenueByMerchant", ctx, func(ctx context.Context) (*model.APIResponseOrderMonthly, error) {
+		req := &requests.MonthOrderMerchant{
+			Year:       int(input.Year),
+			MerchantID: int(input.MerchantID),
+		}
 
-	if req.Year <= 0 {
-		return nil, order_errors.ErrGraphqlInvalidYear
-	}
-	if req.MerchantID <= 0 {
-		return nil, order_errors.ErrGraphqlFailedInvalidMerchantId
-	}
+		if req.Year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
+		if req.MerchantID <= 0 {
+			return nil, errors.NewBadRequestError("merchant id is required")
+		}
 
-	res, err := r.OrderGraphql.OrderService.FindMonthlyOrderByMerchant(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		res, err := r.OrderGraphql.OrderService.FindMonthlyOrderByMerchant(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindMonthlyRevenueByMerchant")
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseMonthlyRevenue("success", "Monthly revenue by merchant data retrieved", res)
+		var data []*model.OrderMonthlyResponse
+		for _, item := range res {
+			orderCount := int32(item.OrderCount)
+			totalRevenue := int32(item.TotalRevenue)
 
-	return so, nil
+			data = append(data, &model.OrderMonthlyResponse{
+				Month:        &item.Month,
+				OrderCount:   &orderCount,
+				TotalRevenue: &totalRevenue,
+			})
+		}
+
+		so := &model.APIResponseOrderMonthly{
+			Status:  "success",
+			Message: "Monthly revenue by merchant data retrieved",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }
 
 // FindYearlyRevenueByMerchant is the resolver for the findYearlyRevenueByMerchant field.
 func (r *queryResolver) FindYearlyRevenueByMerchant(ctx context.Context, input model.FindYearOrderByMerchantInput) (*model.APIResponseOrderYearly, error) {
-	req := &requests.YearOrderMerchant{
-		Year:       int(input.Year),
-		MerchantID: int(input.MerchantID),
-	}
+	return ResolverHandle(r.ResolverHandle, "FindYearlyRevenueByMerchant", ctx, func(ctx context.Context) (*model.APIResponseOrderYearly, error) {
+		req := &requests.YearOrderMerchant{
+			Year:       int(input.Year),
+			MerchantID: int(input.MerchantID),
+		}
 
-	if req.Year <= 0 {
-		return nil, order_errors.ErrGraphqlInvalidYear
-	}
-	if req.MerchantID <= 0 {
-		return nil, order_errors.ErrGraphqlFailedInvalidId
-	}
+		if req.Year <= 0 {
+			return nil, errors.NewBadRequestError("year is required")
+		}
+		if req.MerchantID <= 0 {
+			return nil, errors.NewBadRequestError("merchant id is required")
+		}
 
-	res, err := r.OrderGraphql.OrderService.FindYearlyOrderByMerchant(req)
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		res, err := r.OrderGraphql.OrderService.FindYearlyOrderByMerchant(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindYearlyRevenueByMerchant")
+		}
 
-	so := r.OrderGraphql.Mapping.ToGraphqlResponseYearlyRevenue("success", "Yearly revenue by merchant data retrieved", res)
+		var data []*model.OrderYearlyResponse
+		for _, item := range res {
+			orderCount := int32(item.OrderCount)
+			totalRevenue := int32(item.TotalRevenue)
 
-	return so, nil
+			data = append(data, &model.OrderYearlyResponse{
+				Year:         &item.Year,
+				OrderCount:   &orderCount,
+				TotalRevenue: &totalRevenue,
+			})
+		}
 
+		so := &model.APIResponseOrderYearly{
+			Status:  "success",
+			Message: "Yearly revenue by merchant data retrieved",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }

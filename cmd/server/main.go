@@ -1,28 +1,20 @@
 package main
 
 import (
-	"fmt"
-
 	"github.com/MamangRust/pointofsalegraphql/internal/app"
-	"go.uber.org/zap"
 )
 
 func main() {
-	server, err := app.NewServer()
+	server, err := app.NewServer(&app.Config{
+		ServiceName:    "server",
+		ServiceVersion: "1.0.0",
+		Environment:    "production",
+		OtelEndpoint:   "otel-collector:4317",
+	})
+
 	if err != nil {
-		server.Logger.Error("Failed to initialize server",
-			zap.String("stage", "initialization"),
-			zap.Error(err),
-		)
-		panic(fmt.Sprintf("❌ Server initialization failed: %v", err))
+		panic(err)
 	}
 
-	if err := server.Run(); err != nil {
-		server.Logger.Fatal("Server stopped unexpectedly",
-			zap.String("stage", "runtime"),
-			zap.Error(err),
-		)
-	}
-
-	server.Logger.Info("🛑 Server gracefully stopped")
+	server.Run()
 }

@@ -9,143 +9,233 @@ import (
 	"math"
 
 	"github.com/MamangRust/pointofsalegraphql/internal/domain/requests"
-	"github.com/MamangRust/pointofsalegraphql/internal/domain/response"
 	"github.com/MamangRust/pointofsalegraphql/internal/graph/model"
-	orderitem_errors "github.com/MamangRust/pointofsalegraphql/pkg/errors/order_item_errors"
+	"github.com/MamangRust/pointofsalegraphql/pkg/errors"
 )
 
 // FindAllOrderItem is the resolver for the findAllOrderItem field.
 func (r *queryResolver) FindAllOrderItem(ctx context.Context, input model.FindAllOrderItemInput) (*model.APIResponsePaginationOrderItem, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindAllOrderItem", ctx, func(ctx context.Context) (*model.APIResponsePaginationOrderItem, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	req := &requests.FindAllOrderItems{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
+		req := &requests.FindAllOrderItems{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
 
-	orderItems, totalRecords, err := r.OrderItemGraphql.OrderItemService.FindAllOrderItems(req)
+		orderItems, totalRecords, err := r.OrderItemGraphql.OrderItemService.FindAllOrderItems(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindAllOrderItem")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		var data []*model.OrderItemResponse
+		for _, item := range orderItems {
+			created := item.CreatedAt.Time.String()
+			updated := item.UpdatedAt.Time.String()
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+			data = append(data, &model.OrderItemResponse{
+				ID:        item.OrderItemID,
+				OrderID:   item.OrderID,
+				ProductID: item.ProductID,
+				Quantity:  item.Quantity,
+				Price:     item.Price,
+				CreatedAt: &created,
+				UpdatedAt: &updated,
+			})
+		}
 
-	pagination := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	so := r.OrderItemGraphql.Mapping.ToGraphqlResponsePaginationOrderItem("success", "Successfully fetched order items", orderItems, pagination)
+		so := &model.APIResponsePaginationOrderItem{
+			Status:     "success",
+			Message:    "Successfully fetched order items",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindByActiveOrderItem is the resolver for the findByActiveOrderItem field.
 func (r *queryResolver) FindByActiveOrderItem(ctx context.Context, input model.FindAllOrderItemInput) (*model.APIResponsePaginationOrderItemDeleteAt, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindByActiveOrderItem", ctx, func(ctx context.Context) (*model.APIResponsePaginationOrderItemDeleteAt, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	req := &requests.FindAllOrderItems{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
+		req := &requests.FindAllOrderItems{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
 
-	orderItems, totalRecords, err := r.OrderItemGraphql.OrderItemService.FindByActive(req)
+		orderItems, totalRecords, err := r.OrderItemGraphql.OrderItemService.FindByActive(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByActiveOrderItem")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		var data []*model.OrderItemResponseDeleteAt
+		for _, item := range orderItems {
+			created := item.CreatedAt.Time.String()
+			updated := item.UpdatedAt.Time.String()
+			deleted := ""
+			if item.DeletedAt.Valid {
+				deleted = item.DeletedAt.Time.String()
+			}
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+			data = append(data, &model.OrderItemResponseDeleteAt{
+				ID:        item.OrderItemID,
+				OrderID:   item.OrderID,
+				ProductID: item.ProductID,
+				Quantity:  item.Quantity,
+				Price:     item.Price,
+				CreatedAt: &created,
+				UpdatedAt: &updated,
+				DeletedAt: &deleted,
+			})
+		}
 
-	pagination := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	so := r.OrderItemGraphql.Mapping.ToGraphqlResponsePaginationOrderItemDeleteAt("success", "Successfully fetched active order items", orderItems, pagination)
+		so := &model.APIResponsePaginationOrderItemDeleteAt{
+			Status:     "success",
+			Message:    "Successfully fetched active order items",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindByTrashedOrderItem is the resolver for the findByTrashedOrderItem field.
 func (r *queryResolver) FindByTrashedOrderItem(ctx context.Context, input model.FindAllOrderItemInput) (*model.APIResponsePaginationOrderItemDeleteAt, error) {
-	page := int(*input.Page)
-	pageSize := int(*input.PageSize)
-	search := input.Search
+	return ResolverHandle(r.ResolverHandle, "FindByTrashedOrderItem", ctx, func(ctx context.Context) (*model.APIResponsePaginationOrderItemDeleteAt, error) {
+		page := int(*input.Page)
+		pageSize := int(*input.PageSize)
+		search := input.Search
 
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 10
-	}
+		if page <= 0 {
+			page = 1
+		}
+		if pageSize <= 0 {
+			pageSize = 10
+		}
 
-	req := &requests.FindAllOrderItems{
-		Page:     page,
-		PageSize: pageSize,
-		Search:   *search,
-	}
+		req := &requests.FindAllOrderItems{
+			Page:     page,
+			PageSize: pageSize,
+			Search:   *search,
+		}
 
-	orderItems, totalRecords, err := r.OrderItemGraphql.OrderItemService.FindByTrashed(req)
+		orderItems, totalRecords, err := r.OrderItemGraphql.OrderItemService.FindByTrashed(ctx, req)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindByTrashedOrderItem")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		var data []*model.OrderItemResponseDeleteAt
+		for _, item := range orderItems {
+			created := item.CreatedAt.Time.String()
+			updated := item.UpdatedAt.Time.String()
+			deleted := item.DeletedAt.Time.String()
 
-	totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+			data = append(data, &model.OrderItemResponseDeleteAt{
+				ID:        item.OrderItemID,
+				OrderID:   item.OrderID,
+				ProductID: item.ProductID,
+				Quantity:  item.Quantity,
+				Price:     item.Price,
+				CreatedAt: &created,
+				UpdatedAt: &updated,
+				DeletedAt: &deleted,
+			})
+		}
 
-	pagination := &response.PaginationMeta{
-		CurrentPage:  page,
-		PageSize:     pageSize,
-		TotalPages:   totalPages,
-		TotalRecords: *totalRecords,
-	}
+		totalPages := int(math.Ceil(float64(*totalRecords) / float64(pageSize)))
+		paginationMeta := &model.PaginationMeta{
+			CurrentPage:  int32(page),
+			PageSize:     int32(pageSize),
+			TotalRecords: int32(*totalRecords),
+			TotalPages:   int32(totalPages),
+		}
 
-	so := r.OrderItemGraphql.Mapping.ToGraphqlResponsePaginationOrderItemDeleteAt("success", "Successfully fetched trashed order items", orderItems, pagination)
+		so := &model.APIResponsePaginationOrderItemDeleteAt{
+			Status:     "success",
+			Message:    "Successfully fetched trashed order items",
+			Data:       data,
+			Pagination: paginationMeta,
+		}
 
-	return so, nil
+		return so, nil
+	})
 }
 
 // FindOrderItemByOrder is the resolver for the findOrderItemByOrder field.
 func (r *queryResolver) FindOrderItemByOrder(ctx context.Context, input model.FindByIDOrderItemInput) (*model.APIResponsesOrderItem, error) {
-	id := int(input.ID)
+	return ResolverHandle(r.ResolverHandle, "FindOrderItemByOrder", ctx, func(ctx context.Context) (*model.APIResponsesOrderItem, error) {
+		id := int(input.ID)
 
-	if id <= 0 {
-		return nil, orderitem_errors.ErrGraphqlInvalidID
-	}
+		if id <= 0 {
+			return nil, errors.NewBadRequestError("id is required")
+		}
 
-	res, err := r.OrderItemGraphql.OrderItemService.FindOrderItemByOrder(id)
+		res, err := r.OrderItemGraphql.OrderItemService.FindOrderItemByOrder(ctx, id)
+		if err != nil {
+			return nil, r.handleGraphQLError(err, "FindOrderItemByOrder")
+		}
 
-	if err != nil {
-		return nil, response.ToGraphqlErrorFromErrorResponse(err)
-	}
+		var data []*model.OrderItemResponse
+		for _, item := range res {
+			created := item.CreatedAt.Time.String()
+			updated := item.UpdatedAt.Time.String()
 
-	so := r.OrderItemGraphql.Mapping.ToGraphqlResponsesOrderItem("success", "Successfully fetched order items by order", res)
+			data = append(data, &model.OrderItemResponse{
+				ID:        item.OrderID,
+				OrderID:   item.OrderID,
+				ProductID: item.ProductID,
+				Quantity:  item.Quantity,
+				Price:     item.Price,
+				CreatedAt: &created,
+				UpdatedAt: &updated,
+			})
+		}
 
-	return so, nil
+		so := &model.APIResponsesOrderItem{
+			Status:  "success",
+			Message: "Successfully fetched order items by order",
+			Data:    data,
+		}
+
+		return so, nil
+	})
 }

@@ -6,7 +6,6 @@ import (
 
 	db "github.com/MamangRust/pointofsalegraphql/pkg/database/schema"
 	"github.com/MamangRust/pointofsalegraphql/pkg/logger"
-
 	"go.uber.org/zap"
 	"golang.org/x/exp/rand"
 )
